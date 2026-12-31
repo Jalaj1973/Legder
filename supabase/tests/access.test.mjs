@@ -103,4 +103,22 @@ test("personal expenses are isolated by ledger owner", async (t) => {
     code: "42501",
   });
   await assert.rejects(db.query("select * from expenses"), { code: "42501" });
+
+  await db.exec(`reset role;
+    insert into ledger_members values ('${family}','${b.id}');
+    delete from auth.users where id='${b.id}'`);
+  assert.equal((await db.query("select * from ledger_members")).rows.length, 0);
+  assert.equal((await db.query("select * from ledger_records")).rows.length, 2);
+  await db.exec(`delete from auth.users where id='${a.id}'`);
+  for (const table of [
+    "ledger_records",
+    "ledgers",
+    "ledger_preferences",
+    "expenses",
+  ])
+    assert.equal(
+      (await db.query("select * from " + table)).rows.length,
+      0,
+      table,
+    );
 });

@@ -262,6 +262,10 @@ test("onboard, validate expense, update balance and check history", async (t) =>
   await tap("Save expense");
   assert.equal(ui.queryByText("Review recurring expense"), null);
   await tap("More");
+  await click("Privacy & security");
+  await find("Privacy policy");
+  assert.equal(ui.queryByText("Delete account"), null);
+  await click("Close");
   await click("हिन्दी");
   await find("पसंद बदलें");
   assert.ok(ui.getByRole("button", { name: "सेटिंग्स" }));

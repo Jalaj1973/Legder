@@ -1,3 +1,4 @@
+import { Privacy } from "./Privacy";
 import { Text, TextInput, Wordmark } from "../design/Typography";
 import { useContext } from "react";
 import { surface, PreviewStart } from "../design/Surface";
@@ -117,6 +118,26 @@ export default function Account({
       </Text>
     </Pressable>
   );
+  async function removeAccount(currentPassword: string) {
+    if (!client || !user) throw Error("Sign in required");
+    const { data, error } = await client.functions.invoke("delete-account", {
+      body: { confirm: "DELETE", password: currentPassword },
+    });
+    if (error || data?.deleted !== true) throw Error("Deletion failed");
+    setStore(undefined);
+    setUser(null);
+    secret("");
+    address("");
+    show(false);
+    fail(false);
+    await client.auth.signOut({ scope: "local" });
+  }
+  const privacy = (
+    <Privacy
+      key={user || "guest"}
+      remove={user && client ? removeAccount : undefined}
+    />
+  );
   const status = message ? (
     <Text accessibilityRole="alert" style={{ color: "#943528" }}>
       {message}
@@ -226,6 +247,7 @@ export default function Account({
                     notify("");
                   },
                 )}
+                {privacy}
                 {link("Back to guest mode", () => {
                   secret("");
                   notify("");
@@ -235,6 +257,7 @@ export default function Account({
             ) : failed ? (
               <>
                 {status}
+                {privacy}
                 {link("Retry", () => refresh((n) => n + 1))}
                 {link("Sign out", logout)}
               </>
@@ -248,22 +271,25 @@ export default function Account({
       key={user ?? "guest"}
       store={user ? store! : guest}
       account={
-        client || preview ? (
-          <View>
-            {status}
-            {user ? (
-              <>
-                {link("Refresh from cloud", () => {
-                  setStore(undefined);
-                  refresh((n) => n + 1);
-                })}
-                {link("Sign out", logout)}
-              </>
-            ) : (
-              link("Sign in or create account", () => show(true))
-            )}
-          </View>
-        ) : null
+        <View>
+          {privacy}
+          {client || preview ? (
+            <View>
+              {status}
+              {user ? (
+                <>
+                  {link("Refresh from cloud", () => {
+                    setStore(undefined);
+                    refresh((n) => n + 1);
+                  })}
+                  {link("Sign out", logout)}
+                </>
+              ) : (
+                link("Sign in or create account", () => show(true))
+              )}
+            </View>
+          ) : null}
+        </View>
       }
       signedIn={!!user}
     />

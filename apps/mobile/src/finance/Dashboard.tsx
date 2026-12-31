@@ -306,7 +306,7 @@ export function Dashboard({
     set(r);
     amount(r.amount ? String(r.amount / 100) : "");
     names(r.people.join(", "));
-    keep(!!r.receipt);
+    keep(!!r.receipt && !!r.id);
     go("Add");
   }
   async function persist(item: Item, dest: string) {
@@ -1644,7 +1644,7 @@ export function Dashboard({
         if (!data.photo)
           error("Photo too large to attach. Review the extracted text.");
       },
-      "Unable to read the photo. Try another image or paste the receipt text.",
+      "Check camera access in Settings or choose an image. You can also paste receipt text.",
     );
   }
   function smart() {
@@ -1655,7 +1655,7 @@ export function Dashboard({
         {isScan ? (
           <>
             {text(
-              "Scan a printed English receipt. Check the total and details before saving. Photos are optional.",
+              "Scan a printed English receipt. Check the total and details before saving. Photos stay local unless you save them with a synced entry.",
               15,
               false,
               sub,

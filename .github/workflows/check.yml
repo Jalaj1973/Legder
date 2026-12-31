@@ -17,3 +17,31 @@ jobs:
       - run: pnpm --filter @ledger/mobile preview
       - run: cd apps/mobile && node --import tsx --test preview/flow.test.mjs preview/model.test.mjs
       - run: pnpm --filter @ledger/mobile exec expo export --platform all
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ledger/mobile exec expo prebuild --platform android --no-install
+      - name: Verify merged Android release permissions
+        working-directory: apps/mobile/android
+        env:
+          NODE_ENV: production
+        run: |
+          ./gradlew :app:processReleaseMainManifest --max-workers=2
+          python3 ../scripts/check-manifest.py "$(find app/build/intermediates/merged_manifest/release -name AndroidManifest.xml -print -quit)"
+      - name: Build locally signed Android test bundle
+        working-directory: apps/mobile/android
+        env:
+          NODE_ENV: production
+        run: ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2
