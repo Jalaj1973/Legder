@@ -1,3 +1,4 @@
+import { receiptLimit } from "./receiptPhoto";
 import { z } from "zod";
 import { formatINR, parseINR } from "@ledger/core";
 export const kinds = [
@@ -48,7 +49,7 @@ export const schema = z.object({
   days: z.array(short).default([]),
   repeat: z.boolean().default(false),
   people: z.array(short).max(50).default([]),
-  receipt: z.string().max(350000).optional(),
+  receipt: z.string().max(receiptLimit).optional(),
   removed: z.boolean().optional(),
 });
 export type Kind = (typeof kinds)[number];

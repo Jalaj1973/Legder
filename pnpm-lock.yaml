@@ -62,9 +62,15 @@ importers:
       expo-dev-client:
         specifier: ~55.0.0
         version: 55.0.41(expo@55.0.32)
+      expo-file-system:
+        specifier: ~55.0.26
+        version: 55.0.26(expo@55.0.32)(react-native@0.83.10(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.0))
       expo-font:
         specifier: ~55.0.8
         version: 55.0.8(expo@55.0.32)(react-native@0.83.10(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      expo-image-manipulator:
+        specifier: ~55.0.21
+        version: 55.0.21(expo@55.0.32)
       expo-image-picker:
         specifier: ~55.0.24
         version: 55.0.24(expo@55.0.32)
@@ -2261,6 +2267,11 @@ packages:
 
   expo-image-loader@55.0.1:
     resolution: {integrity: sha512-o8gCo1j59XpXDh0/llgNYPcnfecYQhafQAO0yw5pb+kukPizvNoEqea8tFQIIQmNYqxd6Ljgs7lLXed0gXpOdQ==}
+    peerDependencies:
+      expo: '*'
+
+  expo-image-manipulator@55.0.21:
+    resolution: {integrity: sha512-BlVl692hVDKuWzOCnbUsfp1u0XqujOABm/Kv3ISMg0qRMchvD6vUSJ/XOIj80+6B9CCm1hNgklgeJ0SIEHiCVQ==}
     peerDependencies:
       expo: '*'
 
@@ -6195,6 +6206,11 @@ snapshots:
   expo-image-loader@55.0.1(expo@55.0.32):
     dependencies:
       expo: 55.0.32(@babel/core@7.29.21)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(expo-router@55.0.18)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+
+  expo-image-manipulator@55.0.21(expo@55.0.32):
+    dependencies:
+      expo: 55.0.32(@babel/core@7.29.21)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(expo-router@55.0.18)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      expo-image-loader: 55.0.1(expo@55.0.32)
 
   expo-image-picker@55.0.24(expo@55.0.32):
     dependencies:

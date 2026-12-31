@@ -1631,18 +1631,20 @@ export function Dashboard({
     return task(
       "Reading your receipt…",
       async () => {
-        const data = await scan(camera);
+        const data = await scan(camera, attach);
         if (!data) return;
         if (attach) {
           if (!data.photo)
-            return error("Photo too large. Crop it and try again.");
+            return error(
+              "Could not prepare the attachment. Try another photo.",
+            );
           patch({ receipt: data.photo });
           keep(true);
           return;
         }
         start({ ...receipt(data.text), receipt: data.photo }, "Home");
         if (!data.photo)
-          error("Photo too large to attach. Review the extracted text.");
+          error("Could not prepare the attachment. Review the extracted text.");
       },
       "Check camera access in Settings or choose an image. You can also paste receipt text.",
     );

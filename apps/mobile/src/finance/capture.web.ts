@@ -1,3 +1,4 @@
+import { fitReceipt } from "./receiptPhoto";
 import { createWorker } from "tesseract.js";
 export async function scan(camera: boolean) {
   const input = document.createElement("input");
@@ -29,11 +30,18 @@ export async function scan(camera: boolean) {
   });
   try {
     const { data } = await worker.recognize(canvas);
-    const photo = canvas.toDataURL("image/jpeg", 0.5);
-    return {
-      text: data.text,
-      photo: photo.length < 350000 ? photo : undefined,
-    };
+    const photo = await fitReceipt(async (edge, quality) => {
+      const ratio = Math.min(1, edge / Math.max(canvas.width, canvas.height));
+      if (ratio === 1) return canvas.toDataURL("image/jpeg", quality);
+      const output = document.createElement("canvas");
+      output.width = Math.max(1, Math.round(canvas.width * ratio));
+      output.height = Math.max(1, Math.round(canvas.height * ratio));
+      output
+        .getContext("2d")!
+        .drawImage(canvas, 0, 0, output.width, output.height);
+      return output.toDataURL("image/jpeg", quality);
+    }).catch(() => undefined);
+    return { text: data.text, photo };
   } finally {
     await worker.terminate();
   }
