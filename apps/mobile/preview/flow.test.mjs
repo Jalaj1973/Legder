@@ -40,9 +40,17 @@ test("onboard, validate expense, update balance and check history", async (t) =>
           ),
       },
     );
+  // A new screen can render before React Native Web has attached press handlers.
+  const frame = () =>
+    new Promise((resolve) => dom.window.requestAnimationFrame(resolve));
   const click = async (s) => {
-    fireEvent.click(await find(s));
-    await new Promise((r) => setTimeout(r, 25));
+    await find(s);
+    await frame();
+    const target = await find(s);
+    const button = target.closest('[role="button"]') ?? target;
+    assert.ok(!button.disabled, s + " is disabled");
+    fireEvent.click(button);
+    await frame();
   };
   if (process.env.LEDGER_TEST_EMAIL) {
     await click("Sign in or create account");
@@ -92,7 +100,8 @@ test("onboard, validate expense, update balance and check history", async (t) =>
           body.querySelector("#root").textContent.slice(-320),
       );
     fireEvent.click(el);
-    await new Promise((r) => setTimeout(r, 30));
+    await frame();
+    await frame();
   };
   const fill = (label, value) =>
     fireEvent.change(ui.getByLabelText(label), { target: { value } });
