@@ -18,6 +18,9 @@ jobs:
       - run: cd apps/mobile && node --import tsx --test preview/flow.test.mjs preview/model.test.mjs preview/permissions.test.mjs
       - run: pnpm --filter @ledger/mobile exec expo export --platform all
   android:
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -56,17 +59,29 @@ jobs:
         working-directory: apps/mobile/android
         env:
           NODE_ENV: production
-        run: ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            [[ "$EXPO_PUBLIC_SUPABASE_URL" == https://*.supabase.co ]]
+            [[ "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
+          fi
+          ./gradlew :app:bundleRelease :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=2
       - name: Exercise permission prompts on Android 15
         working-directory: apps/mobile/android
         timeout-minutes: 20
         env:
           NODE_ENV: production
         run: |
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -avd ledger -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb install app/build/outputs/apk/release/app-release.apk
           python3 ../scripts/android-smoke.py || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:E; exit 1; }
+      - name: Keep tested APK for local signing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ledger-android
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 2
