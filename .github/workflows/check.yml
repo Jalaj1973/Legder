@@ -38,8 +38,13 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$(id -u)" /dev/kvm
           sdkmanager "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools" > "$RUNNER_TEMP/sdk.log" || { tail -c 1600 "$RUNNER_TEMP/sdk.log"; exit 1; }
-          avdmanager create avd -n ledger -k "system-images;android-35;google_apis;x86_64" <<< no
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x ledger
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          avdmanager create avd --force -n ledger --device pixel_6 -k "system-images;android-35;google_apis;x86_64" <<< no
+          ls -lh "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/ledger.ini"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Verify merged Android release permissions
         working-directory: apps/mobile/android
         env:
