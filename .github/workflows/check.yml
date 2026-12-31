@@ -1,0 +1,19 @@
+name: Ledger checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm --filter @ledger/mobile preview
+      - run: cd apps/mobile && node --import tsx --test preview/flow.test.mjs preview/model.test.mjs
+      - run: pnpm --filter @ledger/mobile exec expo export --platform all

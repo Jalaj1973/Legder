@@ -1,0 +1,2047 @@
+import { Text, TextInput, Wordmark } from "../design/Typography";
+import {
+  Savings,
+  Coffee,
+  Bus,
+  Basket,
+  Medicine,
+  Rent,
+  Electricity,
+  Calendar,
+  Split,
+  Milk,
+} from "../design/icons";
+import { useContext } from "react";
+import { PreviewStart } from "../design/Surface";
+import { Languages, SlidersHorizontal } from "../design/icons";
+import { BookOpen } from "../design/icons";
+import { space } from "../design/grid";
+import { Mark } from "../design/Mark";
+import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  View,
+  ScrollView,
+  Pressable,
+  StyleSheet,
+  Image,
+  Switch,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  House,
+  ChartPie,
+  History,
+  LayoutGrid,
+  Plus,
+  ArrowLeft,
+  ArrowUpRight,
+  ArrowDownLeft,
+  ChevronRight,
+  Wallet,
+  Mic,
+  ScanLine,
+  QuickEntry,
+  Eye,
+  EyeOff,
+  Users,
+  ShoppingBag,
+  Utensils,
+  Car,
+  Banknote,
+  Receipt,
+  Sun,
+  Moon,
+  HeartPulse,
+  Tag,
+  ArrowLeftRight,
+  AskLedger,
+  HandCoins,
+  Check,
+  Settings2,
+  Clock,
+  type LedgerIcon,
+} from "../design/icons";
+import { parseINR } from "@ledger/core";
+import {
+  type Item,
+  type Kind,
+  newItem,
+  spending,
+  money,
+  sum,
+  balance,
+  breakdown,
+  interpret,
+  answer,
+  receipt,
+  owed,
+  today,
+  dateKey,
+  schema,
+} from "./model";
+import { type Book, type Source } from "./books";
+import { Sunset, WeekLine, SpendingBars } from "./Spending";
+import { Ring } from "./Charts";
+import { scan, speak } from "./capture";
+import type { Preferences } from "../account/cloud";
+const colors = [
+  "#ca406d",
+  "#712175",
+  "#ef9247",
+  "#c256ae",
+  "#2883d5",
+  "#e25867",
+];
+const symbols: Record<string, LedgerIcon> = {
+  Bag: ShoppingBag,
+  Food: Utensils,
+  Travel: Car,
+  Home: House,
+  Health: HeartPulse,
+  Income: Banknote,
+  Bills: Receipt,
+  Study: BookOpen,
+};
+const pages = ["Home", "Activity", "Add", "Insights", "More"];
+const navIcons = [House, History, Plus, ChartPie, LayoutGrid];
+const transactions = ["Expense", "Income", "Transfer", "Split"];
+const types: Record<string, Kind[]> = {
+  Wallets: ["Account"],
+  Categories: ["Category"],
+  Household: ["Tracker", "Bill"],
+  Udhaar: ["Lent", "Borrowed", "Split"],
+  Goals: ["Goal"],
+};
+const defaults = ["Cash", "Bank"];
+type Props = {
+  source: Source;
+  prefs: Preferences;
+  settings: ReactNode;
+  edit: () => void;
+  picks: string[];
+  profile: string;
+  changeLanguage: () => void;
+  showMore: boolean;
+};
+export function Dashboard({
+  source,
+  prefs,
+  settings,
+  edit,
+  picks,
+  profile,
+  changeLanguage,
+  showMore,
+}: Props) {
+  const preview = useContext(PreviewStart);
+  const [page, setPage] = useState(
+      showMore
+        ? "More"
+        : preview &&
+            [
+              ...pages,
+              ...Object.keys(types),
+              "Family",
+              "Voice",
+              "Ask",
+              "Scan",
+              "Type",
+            ].includes(preview)
+          ? preview
+          : "Home",
+    ),
+    [back, setBack] = useState("Home"),
+    [dark, theme] = useState(false),
+    [hidden, hide] = useState(false);
+  const [book, choose] = useState(source.books[0]!),
+    [rows, update] = useState<Item[]>([]),
+    [draft, set] = useState(newItem()),
+    [price, amount] = useState(""),
+    [busy, working] = useState(""),
+    [err, error] = useState(""),
+    [confirm, ask] = useState(false);
+  const [query, input] = useState(""),
+    [filter, select] = useState("All"),
+    [category, filterCat] = useState("All"),
+    [wallet, filterWallet] = useState("All"),
+    [date, filterDay] = useState(""),
+    [min, minimum] = useState(""),
+    [max, maximum] = useState(""),
+    [calendar, showCalendar] = useState(false),
+    [offset, monthOffset] = useState(0),
+    [invite, member] = useState(""),
+    [command, phrase] = useState(""),
+    [reply, say] = useState(""),
+    [people, names] = useState(""),
+    [thumb, keep] = useState(false);
+  const lock = useRef(false);
+  const hi = prefs.hi;
+  const t = (en: string, h: string) => (hi ? h : en);
+  const titles: Record<string, string> = {
+    Home: "होम",
+    Activity: "विवरण",
+    Add: "जोड़ें",
+    Insights: "विश्लेषण",
+    More: "सेटिंग्स",
+    Expense: "खर्च",
+    Income: "आय",
+    Transfer: "ट्रांसफर",
+    Split: "बँटवारा",
+    Wallets: "खाते",
+    Categories: "श्रेणियाँ",
+    Household: "घर",
+    Udhaar: "उधार",
+    Goals: "लक्ष्य",
+    Family: "परिवार",
+    Scan: "बिल",
+    Voice: "बोलें",
+    Ask: "पूछें",
+  };
+  const tr = (v: string) => (hi ? titles[v] || v : v);
+  const bg = dark ? "#101423" : "#fff8f4",
+    card = dark ? "#1c2236" : "#fff",
+    ink = dark ? "#f4f6ff" : "#16182c",
+    sub = dark ? "#adb9d5" : "#626a82",
+    brand = dark ? "#ffb2c3" : "#b52f57",
+    tint = dark ? "#303958" : "#fff0ee",
+    line = dark ? "#343f58" : "#f3e9e7";
+  const sheet = {
+    backgroundColor: card,
+    borderRadius: 32,
+    padding: space.sm,
+    gap: space.sm,
+  };
+  const active = book.id === source.books[0]!.id;
+  const budget = active ? prefs.budget : 0;
+  function go(p: string) {
+    if (p === "Home") monthOffset(0);
+    setPage(p);
+    error("");
+    ask(false);
+    say("");
+    phrase("");
+  }
+  async function task(
+    label: string,
+    fn: () => Promise<void>,
+    msg = "Could not save or load. Check your connection and refresh before retrying.",
+  ) {
+    if (lock.current) return;
+    lock.current = true;
+    working(label);
+    error("");
+    try {
+      await fn();
+    } catch {
+      error(msg);
+    } finally {
+      lock.current = false;
+      working("");
+    }
+  }
+  function open(b: Book) {
+    return task("Opening ledger…", async () => {
+      const records = await source.load(b);
+      choose(b);
+      update(records);
+      monthOffset(0);
+      go("Home");
+    });
+  }
+  useEffect(() => {
+    void task("Opening ledger…", async () => update(await source.load(book)));
+  }, [source]);
+  const ordered = [...rows].sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0),
+  );
+  const records = ordered.filter((r) => transactions.includes(r.kind));
+  const wallets = [
+    ...defaults,
+    ...rows.filter((x) => x.kind === "Account").map((x) => x.name),
+  ];
+  const custom = rows.filter((x) => x.kind === "Category");
+  const categories = [
+    ...new Set([
+      ...picks,
+      ...custom.map((c) => c.name),
+      "Food",
+      "Travel",
+      "Groceries",
+      "Bills",
+      "Health",
+      "Shopping",
+      "Salary",
+      "Other",
+      ...records.map((r) => r.category),
+    ]),
+  ];
+  const now = new Date(),
+    monthDate = new Date(now.getFullYear(), now.getMonth() + offset, 1),
+    month = dateKey(monthDate).slice(0, 7),
+    monthName = monthDate.toLocaleDateString(hi ? "hi-IN" : "en-IN", {
+      month: "long",
+      year: "numeric",
+    });
+  const current = records.filter(
+    (x) => x.date.startsWith(month) && x.date <= today(),
+  );
+  const costs = current.filter(spending),
+    spent = sum(costs),
+    income = sum(current.filter((x) => x.kind === "Income"));
+  const budgetLeft = budget - spent;
+  const groups = breakdown(costs).map(([name, value], i) => ({
+    name,
+    value,
+    color:
+      custom.find((c) => c.name === name)?.color || colors[i % colors.length]!,
+  }));
+  const editAllowed = (r: Item) => book.owner || r.author === source.user;
+  function patch(values: Partial<Item>) {
+    set((r) => ({ ...r, ...values }));
+    error("");
+  }
+  function start(r: Item = newItem(), origin = page) {
+    setBack(origin);
+    set(r);
+    amount(r.amount ? String(r.amount / 100) : "");
+    names(r.people.join(", "));
+    keep(!!r.receipt);
+    go("Add");
+  }
+  async function persist(item: Item, dest: string) {
+    const record = {
+      ...item,
+      created: item.created || Date.now(),
+      id:
+        item.id ||
+        Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+    };
+    if (!schema.safeParse(record).success)
+      return error("Check the amount, name, notes and date.");
+    await task("Saving…", async () => {
+      const saved = await source.put(book, record);
+      update((old) => [
+        ...(saved.removed ? [] : [saved]),
+        ...old.filter((x) => x.id !== saved.id),
+      ]);
+      go(dest);
+    });
+  }
+  const k = draft.kind;
+  function save() {
+    const value =
+      parseINR(price) ??
+      (!price && ["Account", "Category"].includes(k) ? 0 : null);
+    if (value === null || value > 1e12 || value < draft.paid)
+      return error(
+        t("Check the amount and try again.", "रकम जाँचकर फिर कोशिश करें।"),
+      );
+    const d = new Date(draft.date + "T12:00:00");
+    if (
+      !Number.isFinite(d.getTime()) ||
+      dateKey(d) !== draft.date ||
+      (!["Bill", "Goal"].includes(k) && draft.date > today())
+    )
+      return error(
+        "Enter a valid date. Only goals and bills can be future dated.",
+      );
+    const name =
+      draft.name.trim() ||
+      (transactions.includes(k)
+        ? k === "Transfer"
+          ? draft.from + " → " + draft.to
+          : draft.category
+        : "");
+    if (!name) return error("Enter a name.");
+    const original = rows.find((x) => x.id === draft.id)?.name;
+    if (
+      draft.id &&
+      original &&
+      original !== name &&
+      (k === "Account" || k === "Category") &&
+      records.some((x) => [x.from, x.to, x.category].includes(original))
+    )
+      return error("This name is in use. Create a new one instead.");
+    if (
+      original !== name &&
+      ((k === "Account" && wallets.includes(name)) ||
+        (k === "Category" && categories.includes(name)))
+    )
+      return error("That name is already in use.");
+    if (k === "Transfer" && draft.from === draft.to)
+      return error("Choose two different accounts.");
+    const peopleList = people
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (k === "Split" && (!peopleList.length || value <= peopleList.length))
+      return error(
+        "Add the names of the people sharing this bill and check the amount.",
+      );
+    const entry = {
+      ...draft,
+      name,
+      amount: value,
+      people: peopleList,
+      receipt: thumb ? draft.receipt : undefined,
+    };
+    if (
+      (k === "Bill" || draft.repeat) &&
+      draft.date !== rows.find((v) => v.id === draft.id)?.date
+    )
+      entry.billingDay =
+        draft.billingDay && draft.cycle === draft.date
+          ? draft.billingDay
+          : d.getDate();
+    if (k === "Split" && owed(entry) < draft.paid)
+      return error("Repayments exceed this split.");
+    if (
+      !draft.id &&
+      !confirm &&
+      transactions.includes(k) &&
+      records.some(
+        (r) =>
+          r.kind === k &&
+          r.date === entry.date &&
+          r.name === name &&
+          r.amount === value,
+      )
+    ) {
+      ask(true);
+      return error("Possible duplicate. Save again to confirm.");
+    }
+    void persist(entry, back);
+  }
+  const text = (v: ReactNode, size = 15, bold = false, color = ink) => (
+    <Text
+      style={{
+        fontSize: size,
+        lineHeight: size <= 13 ? 16 : size <= 18 ? 24 : size <= 24 ? 32 : 48,
+        fontVariant: ["tabular-nums"],
+        fontWeight: bold ? "700" : "400",
+        color,
+        letterSpacing: size > 23 ? -1.2 : bold ? -0.3 : 0,
+      }}
+    >
+      {v}
+    </Text>
+  );
+  const tap = (
+    label: string,
+    fn: () => void,
+    children: ReactNode,
+    style: any = {},
+  ) => (
+    <Pressable
+      key={label}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={!!busy}
+      onPress={fn}
+      style={({ pressed }) => [style, { opacity: pressed ? 0.64 : 1 }]}
+    >
+      {children}
+    </Pressable>
+  );
+  const icon = (I: LedgerIcon, color = brand, fill = tint, size = 40) => (
+    <View
+      style={{
+        alignItems: "center",
+        justifyContent: "center",
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: fill,
+      }}
+    >
+      <I size={size === 32 ? 20 : size === 48 ? 28 : 24} color={color} />
+    </View>
+  );
+  const panel = (children: ReactNode) => (
+    <View
+      style={{
+        backgroundColor: card,
+        padding: space.sm,
+        borderRadius: 28,
+        gap: space.sm,
+        borderColor: line,
+        borderWidth: 1,
+      }}
+    >
+      {children}
+    </View>
+  );
+  const primary = (label: string, fn: () => void) =>
+    tap(label, fn, text(label, 16, true, "white"), s.primary);
+  const link = (label: string, fn: () => void) =>
+    tap(label, fn, text(label, 14, true, brand), { paddingVertical: space.xs });
+  const chips = (opts: string[], val: string, fn: (v: string) => void) => (
+    <View style={s.wrap}>
+      {opts.map((v) =>
+        tap(v, () => fn(v), text(tr(v), 13, true, v === val ? "white" : ink), {
+          paddingHorizontal: opts === transactions ? 0 : space.sm,
+          ...(opts[0] === "All" && opts.includes("Expense")
+            ? { flexGrow: 1, flexBasis: "28%", paddingHorizontal: space.xs }
+            : {}),
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: space.xl,
+          paddingVertical: space.xs,
+          borderRadius: 24,
+          backgroundColor: v === val ? "#bb315c" : dark ? bg : "#fff8f6",
+          borderColor: v === val ? "#c63e68" : line,
+          borderWidth: 1,
+        }),
+      )}
+    </View>
+  );
+  const field = (
+    label: string,
+    value: string,
+    fn: (v: string) => void,
+    num = false,
+    multi = false,
+  ) => (
+    <TextInput
+      accessibilityLabel={label}
+      value={value}
+      placeholder={label}
+      placeholderTextColor={sub}
+      onChangeText={(v) => {
+        error("");
+        ask(false);
+        fn(v);
+      }}
+      multiline={multi}
+      maxLength={multi ? 3000 : 100}
+      keyboardType={num ? "decimal-pad" : "default"}
+      style={{
+        borderWidth: 1,
+        borderColor: line,
+        padding: space.sm,
+        color: ink,
+        fontSize: 16,
+        borderRadius: 16,
+        backgroundColor: card,
+        minHeight: multi ? 96 : 56,
+      }}
+    />
+  );
+  const heading = (label: string, more?: string) => (
+    <View style={s.between}>
+      {text(label, 18, true)}
+      {more && link(t("See more", "और देखें"), () => go(more))}
+    </View>
+  );
+  const navrow = (
+    name: string,
+    I: LedgerIcon,
+    desc: string,
+    fn = () => go(name),
+  ) =>
+    tap(
+      name,
+      fn,
+      <>
+        {icon(
+          I,
+          dark
+            ? brand
+            : ["Household", "Appearance", "Udhaar"].includes(name)
+              ? "#883779"
+              : ["Goals", "Categories", "Language"].includes(name)
+                ? "#ac5018"
+                : brand,
+          dark
+            ? tint
+            : ["Household", "Appearance", "Udhaar"].includes(name)
+              ? "#f6e9f8"
+              : ["Goals", "Categories", "Language"].includes(name)
+                ? "#fff0d9"
+                : tint,
+        )}
+        <View style={s.flex}>
+          {text(tr(name), 16, true)}
+          {text(desc, 13, false, sub)}
+        </View>
+        <ChevronRight color={sub} size={18} />
+      </>,
+      s.row,
+    );
+  function row(r: Item) {
+    const cat = custom.find((c) => c.name === r.category);
+    const specific: [RegExp, LedgerIcon][] = [
+      [/coffee|chai|tea\b|चाय/i, Coffee],
+      [/bus|metro|transit/i, Bus],
+      [/milk|दूध/i, Milk],
+      [/rent|किराया/i, Rent],
+      [/electric|power bill|बिजली/i, Electricity],
+      [/pharmacy|medicine|दवा/i, Medicine],
+      [/grocery|groceries|vegetable|राशन|सब्जी/i, Basket],
+      [/food|lunch|dinner|breakfast|खाना/i, Utensils],
+      [/travel|transport|taxi|petrol/i, Car],
+      [/health|doctor/i, HeartPulse],
+      [/bill/i, Receipt],
+      [/study|school/i, BookOpen],
+    ];
+    const match = (value: string) =>
+      specific.find(([pattern]) => pattern.test(value))?.[1];
+    const I =
+      r.kind === "Transfer"
+        ? ArrowLeftRight
+        : r.kind === "Income"
+          ? Banknote
+          : r.kind === "Split"
+            ? Split
+            : cat
+              ? symbols[cat.icon] || Tag
+              : (match(r.name) ?? match(r.category) ?? ShoppingBag);
+    const green = [ShoppingBag, Basket, Banknote, Milk].includes(I);
+    const orange = [Coffee, Utensils, Electricity].includes(I);
+    return tap(
+      "Open " + r.name + " " + r.id,
+      () => start(r),
+      <>
+        {icon(
+          I,
+          dark
+            ? green
+              ? "#83efc6"
+              : orange
+                ? "#ffbe88"
+                : brand
+            : cat?.color ||
+                (r.kind === "Income"
+                  ? "#0e9270"
+                  : orange
+                    ? "#bd621d"
+                    : green
+                      ? "#067d65"
+                      : brand),
+          dark ? tint : orange ? "#fff1df" : green ? "#dcf6ed" : tint,
+        )}
+        <View style={s.flex}>
+          <Text
+            style={{
+              color: ink,
+              fontSize: 16,
+              lineHeight: 24,
+              fontWeight: "600",
+            }}
+            numberOfLines={1}
+          >
+            {r.name}
+          </Text>
+          {text(
+            r.from +
+              " · " +
+              (r.date === today()
+                ? t("Today", "आज")
+                : new Date(r.date + "T12:00:00").toLocaleDateString(
+                    hi ? "hi-IN" : "en-IN",
+                    { day: "numeric", month: "short" },
+                  )),
+            12,
+            false,
+            sub,
+          )}
+        </View>
+        {text(
+          (r.kind === "Income" ? "+" : spending(r) ? "−" : "") +
+            money(r.amount),
+          15,
+          true,
+          r.kind === "Income" ? "#12a986" : ink,
+        )}
+      </>,
+      s.row,
+    );
+  }
+  const list = (items: Item[]) =>
+    panel(
+      items.length
+        ? items.map(row)
+        : text(t("No entries yet.", "कोई एंट्री नहीं।"), 14, false, sub),
+    );
+  const period = (
+    <View style={s.between}>
+      {link("‹ " + t("Previous", "पिछला"), () => monthOffset(offset - 1))}
+      {text(
+        monthDate.toLocaleDateString(hi ? "hi-IN" : "en-IN", {
+          month: "short",
+          year: "numeric",
+        }),
+        15,
+        true,
+      )}
+      {offset < 0
+        ? link(t("Next", "अगला") + " ›", () => monthOffset(offset + 1))
+        : text(t("Current", "वर्तमान"), 13, false, sub)}
+    </View>
+  );
+  const recent = records.filter((x) => x.date <= today());
+  const home = () => {
+    const budgetFirst = prefs.goal === 1 && !!budget;
+    const due = records
+      .filter((r) => (r.kind === "Income" || r.kind === "Expense") && r.repeat)
+      .flatMap((r) => {
+        const dt = new Date(r.date + "T12:00:00"),
+          day = r.billingDay || dt.getDate();
+        dt.setDate(1);
+        dt.setMonth(dt.getMonth() + 1);
+        dt.setDate(
+          Math.min(
+            day,
+            new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(),
+          ),
+        );
+        const next = dateKey(dt);
+        if (
+          next > today() ||
+          records.some(
+            (x) =>
+              x.subscription === (r.subscription || r.id) && x.cycle === next,
+          )
+        )
+          return [];
+        return [
+          {
+            ...r,
+            id: "",
+            author: undefined,
+            version: 0,
+            created: undefined,
+            subscription: r.subscription || r.id,
+            cycle: next,
+            billingDay: day,
+            date: next,
+            receipt: undefined,
+          },
+        ];
+      });
+    const visible = hidden
+      ? "••••••"
+      : money(budgetFirst ? budgetLeft : balance(rows));
+    const upcoming = rows
+      .filter((r) => r.kind === "Bill" && r.paid < r.amount)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return (
+      <>
+        <View style={s.between}>
+          {tap(
+            "Choose ledger",
+            () => go("Family"),
+            <>
+              <Mark />
+              <View style={s.flex}>
+                <Wordmark size={26} />
+                <Text
+                  numberOfLines={1}
+                  style={{ color: "white", fontSize: 13, lineHeight: 16 }}
+                >
+                  {active ? profile : book.name} ⌄
+                </Text>
+              </View>
+            </>,
+            [s.row, { flex: 1, flexShrink: 1 }],
+          )}
+          {tap(
+            "Appearance",
+            () => theme(!dark),
+            icon(dark ? Sun : Moon, "white", "#ffffff30"),
+          )}
+          {tap(
+            "Preferences",
+            () => go("More"),
+            icon(Settings2, "white", "#ffffff30"),
+          )}
+        </View>
+        <View style={{ marginHorizontal: -space.md }}>
+          <WeekLine rows={records} hi={hi} dark={dark} hidden={hidden} />
+        </View>
+        <View style={[s.hero, { backgroundColor: card }]}>
+          <View style={s.between}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{
+                flex: 1,
+                color: ink,
+                fontWeight: "700",
+                fontSize: 34,
+                letterSpacing: -1,
+                lineHeight: 40,
+              }}
+            >
+              {visible}
+            </Text>
+            {tap(
+              "Toggle balance",
+              () => hide(!hidden),
+              <>
+                {text("INR", 12, true, brand)}
+                {hidden ? (
+                  <EyeOff color={brand} size={16} />
+                ) : (
+                  <Eye color={brand} size={16} />
+                )}
+              </>,
+              [
+                s.row,
+                {
+                  paddingVertical: 8,
+                  paddingHorizontal: 16,
+                  backgroundColor: tint,
+                  borderRadius: 24,
+                },
+              ],
+            )}
+          </View>
+          {text(
+            budgetFirst
+              ? t("Budget left", "बचा बजट")
+              : t("Total balance", "कुल बैलेंस"),
+            14,
+            false,
+            sub,
+          )}
+          <View
+            style={{
+              height: 1,
+              backgroundColor: line,
+              marginVertical: space.xs,
+            }}
+          />
+          <View style={s.between}>
+            {[
+              [ArrowDownLeft, t("Income", "मासिक आय"), income],
+              [ArrowUpRight, t("Expenses", "मासिक खर्च"), spent],
+            ].map(([I, n, v], i) => (
+              <View key={i} style={[s.row, { flex: 1 }]}>
+                {icon(
+                  I as LedgerIcon,
+                  i ? "#ce4266" : "#117862",
+                  i ? "#ffedf1" : "#dff7ed",
+                  32,
+                )}
+                <View style={s.flex}>
+                  {text(
+                    String(n) +
+                      " · " +
+                      monthDate.toLocaleDateString(hi ? "hi-IN" : "en-IN", {
+                        month: "short",
+                      }),
+                    12,
+                    false,
+                    sub,
+                  )}
+                  {text(hidden ? "••••" : money(Number(v)), 16, true, ink)}
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+        <View
+          style={{
+            ...s.row,
+            justifyContent: "space-around",
+            backgroundColor: card,
+            borderRadius: 28,
+            padding: space.sm,
+          }}
+        >
+          {(["Scan", "Voice", "Type", "Ask"] as const).map((v, i) =>
+            tap(
+              v,
+              () => go(v),
+              <>
+                {icon(
+                  [ScanLine, Mic, QuickEntry, AskLedger][i]!,
+                  dark
+                    ? ["#b5baff", "#87e6c6", "#ffc485", "#deb0ff"][i]
+                    : ["#bb345e", "#09795e", "#a85612", "#9446ca"][i],
+                  dark
+                    ? ["#272952", "#143b37", "#422d22", "#382742"][i]
+                    : ["#fde6ee", "#d8f7ed", "#ffedd8", "#f3e6ff"][i],
+                  48,
+                )}
+                {text(tr(v), 13, true)}
+              </>,
+              { alignItems: "center", gap: space.xs, flex: 1 },
+            ),
+          )}
+        </View>
+        {active &&
+          panel(
+            <>
+              <View style={s.between}>
+                {text(t("Monthly budget", "महीने का बजट"), 16, true)}
+                {link(budget ? monthName : t("Set budget", "बजट बनाएँ"), edit)}
+              </View>
+              {!!budget && (
+                <>
+                  <View
+                    style={{
+                      height: 8,
+                      borderRadius: 8,
+                      backgroundColor: tint,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: `${Math.min(100, (100 * spent) / budget)}%`,
+                        height: 8,
+                        borderRadius: 8,
+                        backgroundColor: spent > budget ? "#eb616e" : "#c63e68",
+                      }}
+                    />
+                  </View>
+                  <View style={s.between}>
+                    {text(money(spent) + " / " + money(budget), 13, true)}
+                    {text(
+                      money(Math.abs(budgetLeft)) +
+                        (budgetLeft < 0 ? " over" : " left"),
+                      13,
+                      true,
+                      budgetLeft < 0 ? "#dc4d5e" : sub,
+                    )}
+                  </View>
+                </>
+              )}
+            </>,
+          )}
+        {!!prefs.quick &&
+          chips(picks, "", (name) =>
+            start({ ...newItem(), name, category: name }),
+          )}
+        {(prefs.profiles.includes(1) || prefs.profiles.includes(2)) &&
+          !upcoming.length &&
+          panel(
+            navrow("Household", Calendar, "Daily trackers and monthly bills"),
+          )}
+        {due.map((r) => (
+          <View key={r.subscription}>
+            {panel(
+              navrow(
+                "Review recurring " + r.kind.toLowerCase(),
+                Clock,
+                r.name + " · " + money(r.amount) + " · " + r.date,
+                () => start(r),
+              ),
+            )}
+          </View>
+        ))}
+        {!!upcoming.length &&
+          panel(
+            navrow(
+              "Household",
+              Clock,
+              upcoming[0]!.name +
+                " · " +
+                money(upcoming[0]!.amount) +
+                " · " +
+                upcoming[0]!.date,
+            ),
+          )}
+        <View style={{ gap: space.xs }}>
+          {heading(
+            prefs.goal === 2
+              ? t("Largest this month", "बड़े खर्च")
+              : t("Recent activity", "हाल के खर्च"),
+            "Activity",
+          )}
+          {list(
+            (prefs.goal === 2
+              ? [...costs].sort((a, b) => b.amount - a.amount)
+              : recent
+            ).slice(0, 4),
+          )}
+        </View>
+      </>
+    );
+  };
+  function form() {
+    const financial = transactions.includes(k),
+      named = ["Account", "Category"].includes(k),
+      readonly = !editAllowed(draft) && !!draft.id;
+    return (
+      <>
+        {!draft.id && financial && (
+          <View
+            style={{
+              flexDirection: "row",
+              borderWidth: 1,
+              borderColor: "#ffffff77",
+              borderRadius: 32,
+            }}
+          >
+            {transactions.map((v) =>
+              tap(
+                v,
+                () =>
+                  patch({
+                    kind: v as Kind,
+                    category: v === "Income" ? "Salary" : "Other",
+                  }),
+                text(tr(v), 13, true, v === k ? "#ac274e" : "white"),
+                {
+                  flex: 1,
+                  borderRadius: 32,
+                  minHeight: 48,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: v === k ? "white" : "transparent",
+                },
+              ),
+            )}
+          </View>
+        )}
+        {!draft.id &&
+          !financial &&
+          chips(types[back] ?? [k], k, (v) => {
+            patch({
+              kind: v as Kind,
+              category: v === "Income" ? "Salary" : "Other",
+            });
+          })}
+        <View style={sheet}>
+          {k !== "Category" && (
+            <>
+              <Text
+                style={{ color: sub, textAlign: "left", fontWeight: "600" }}
+              >
+                {k === "Account"
+                  ? "Opening balance"
+                  : k === "Tracker"
+                    ? "Daily rate"
+                    : k === "Goal"
+                      ? "Target"
+                      : "Amount"}
+              </Text>
+              <View style={[s.row, { justifyContent: "flex-start" }]}>
+                {text("₹", 34, true, brand)}
+                <TextInput
+                  accessibilityLabel="Amount in rupees"
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                  placeholderTextColor={sub}
+                  value={price}
+                  onChangeText={(x) => {
+                    amount(x);
+                    error("");
+                    ask(false);
+                  }}
+                  style={{
+                    fontSize: 36,
+                    fontWeight: "700",
+                    color: ink,
+                    maxWidth: "85%",
+                    minWidth: 120,
+                  }}
+                />
+              </View>
+            </>
+          )}
+          {field(
+            k === "Transfer"
+              ? "Transfer note"
+              : k === "Split"
+                ? "Bill name"
+                : financial
+                  ? "Description"
+                  : k === "Lent" || k === "Borrowed"
+                    ? "Person"
+                    : "Name",
+            draft.name,
+            (name) => patch({ name }),
+          )}
+          {k === "Split" && (
+            <>
+              {field("Other people, separated by commas", people, names)}
+              {text(
+                "You paid the full amount. Shares are equal, with leftover paise assigned to you.",
+                13,
+                false,
+                sub,
+              )}
+            </>
+          )}
+        </View>
+        <View style={sheet}>
+          {financial && k !== "Transfer" && (
+            <>
+              {text("Category", 15, true)}
+              {chips(
+                categories.filter((c) => c !== "Income"),
+                draft.category,
+                (category) => patch({ category }),
+              )}
+            </>
+          )}
+          {financial && (
+            <>
+              {text(k === "Transfer" ? "From account" : "Account", 15, true)}
+              {chips(wallets, draft.from, (from) => patch({ from }))}
+              {k === "Transfer" && (
+                <>
+                  {text("To account", 15, true)}
+                  {chips(wallets, draft.to, (to) => patch({ to }))}
+                </>
+              )}
+              {text("Payment method", 15, true)}
+              {chips(
+                ["Cash", "UPI", "Card", "Bank transfer"],
+                draft.method,
+                (method) => patch({ method }),
+              )}
+            </>
+          )}
+          {k === "Account" &&
+            chips(
+              ["Bank", "Credit card", "Wallet", "Savings", "Cash"],
+              draft.method,
+              (method) => patch({ method }),
+            )}
+          {k === "Category" && (
+            <>
+              {chips(Object.keys(symbols), draft.icon, (icon) =>
+                patch({ icon: icon as Item["icon"] }),
+              )}
+              <View style={s.wrap}>
+                {colors.map((c) =>
+                  tap(
+                    c,
+                    () => patch({ color: c }),
+                    icon(
+                      draft.color === c ? Check : symbols[draft.icon] || Tag,
+                      "white",
+                      c,
+                    ),
+                  ),
+                )}
+              </View>
+            </>
+          )}
+          {!named && (
+            <>
+              {text(
+                k === "Bill" ? "Due date · YYYY-MM-DD" : "Date · YYYY-MM-DD",
+                14,
+                true,
+              )}
+              {field("Date", draft.date, (date) => patch({ date }))}
+              {field(
+                "Notes",
+                draft.note,
+                (note) => patch({ note }),
+                false,
+                true,
+              )}
+            </>
+          )}
+          {(k === "Bill" || k === "Expense" || k === "Income") && (
+            <View style={s.between}>
+              {text(
+                k === "Bill" ? "Repeat monthly" : "Review again next month",
+              )}
+              <Switch
+                value={draft.repeat}
+                onValueChange={(repeat) => patch({ repeat })}
+              />
+            </View>
+          )}
+          {financial &&
+            !draft.receipt &&
+            link("Attach receipt", () => capture(false, true))}
+          {!!draft.receipt && (
+            <>
+              {/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(
+                draft.receipt,
+              ) && (
+                <Image
+                  source={{ uri: draft.receipt }}
+                  style={{ height: 144 }}
+                  resizeMode="contain"
+                />
+              )}
+              <View style={s.between}>
+                {text("Save photo with entry")}
+                <Switch value={thumb} onValueChange={keep} />
+              </View>
+            </>
+          )}
+          {!active &&
+            text(
+              "Shared ledger. Members can see this record, notes and any saved photo.",
+              13,
+              true,
+              brand,
+            )}
+        </View>
+        {readonly ? (
+          text("Only the author or family owner can edit this record.")
+        ) : (
+          <>
+            {draft.id &&
+              link(confirm ? "Confirm removal" : "Remove record", () => {
+                if (
+                  named &&
+                  records.some((x) =>
+                    [x.from, x.to, x.category].includes(draft.name),
+                  )
+                )
+                  return error("This is used by a transaction.");
+                if (!confirm) {
+                  ask(true);
+                  return;
+                }
+                void persist(
+                  { ...draft, removed: true, receipt: undefined, note: "" },
+                  back,
+                );
+              })}
+          </>
+        )}
+      </>
+    );
+  }
+  function activity() {
+    const filtered = records.filter(
+      (r) =>
+        (filter === "All" || filter === r.kind) &&
+        (category === "All" || r.category === category) &&
+        (wallet === "All" ||
+          r.from === wallet ||
+          (r.kind === "Transfer" && r.to === wallet)) &&
+        r.date.startsWith(date) &&
+        [r.name, r.note, r.category]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.toLowerCase()) &&
+        r.amount >= (parseINR(min) || 0) &&
+        r.amount <= (parseINR(max) || Infinity),
+    );
+    const days = Array.from(new Set(filtered.map((r) => r.date)));
+    return (
+      <>
+        <View style={sheet}>
+          {field("Search transactions", query, input)}
+          {chips(["All", ...transactions], filter, select)}
+          {link(calendar ? "Show list" : "Calendar & filters", () =>
+            showCalendar(!calendar),
+          )}
+          {calendar && (
+            <>
+              {period}
+              {grid(
+                monthDate,
+                (day) => filterDay(date === day ? "" : day),
+                (day) => day === date,
+                (day) => days.includes(day),
+              )}
+              {field("Date or month", date, filterDay)}
+              {text("Account")}
+              {chips(["All", ...wallets], wallet, filterWallet)}
+              {text("Category")}
+              {chips(["All", ...categories], category, filterCat)}
+              {field("Minimum ₹", min, minimum, true)}
+              {field("Maximum ₹", max, maximum, true)}
+              {link("Clear filters", () => {
+                filterDay("");
+                minimum("");
+                maximum("");
+                filterCat("All");
+                filterWallet("All");
+                input("");
+                select("All");
+              })}
+            </>
+          )}
+        </View>
+        {days.length === 0 && text("No matching transactions.")}
+        {days.map((day) => {
+          const dayRows = filtered.filter((x) => x.date === day);
+          return (
+            <View key={day} style={{ gap: space.xs }}>
+              <View style={s.between}>
+                {text(day, 14, true, sub)}
+                {text(
+                  "Spent " + money(sum(dayRows.filter(spending))),
+                  13,
+                  true,
+                  sub,
+                )}
+              </View>
+              {list(dayRows)}
+            </View>
+          );
+        })}
+      </>
+    );
+  }
+  function grid(
+    d: Date,
+    press: (v: string) => void,
+    selected: (v: string) => boolean,
+    dot?: (v: string) => boolean,
+  ) {
+    const first = new Date(d.getFullYear(), d.getMonth(), 1).getDay(),
+      n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return panel(
+      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        {["S", "M", "T", "W", "T", "F", "S"].map((v, i) => (
+          <View key={i} style={s.day}>
+            {text(v, 12, true, sub)}
+          </View>
+        ))}
+        {Array.from({ length: n + first }, (_, i) => {
+          const day = i - first + 1,
+            key = dateKey(new Date(d.getFullYear(), d.getMonth(), day));
+          return i < first ? (
+            <View key={i} style={s.day} />
+          ) : (
+            tap(
+              key,
+              () => press(key),
+              <>
+                {text(day, 14, true, selected(key) ? "white" : ink)}
+                {dot?.(key) && (
+                  <View
+                    style={{
+                      width: 4,
+                      height: 4,
+                      borderRadius: 3,
+                      backgroundColor: "#14c9a3",
+                    }}
+                  />
+                )}
+              </>,
+              [s.day, { backgroundColor: selected(key) ? "#c63e68" : card }],
+            )
+          );
+        })}
+      </View>,
+    );
+  }
+  function insights() {
+    const trend = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(
+        monthDate.getFullYear(),
+        monthDate.getMonth() - 5 + i,
+        1,
+      );
+      const prefix = dateKey(d).slice(0, 7);
+      return {
+        label: d.toLocaleDateString(hi ? "hi-IN" : "en-IN", { month: "short" }),
+        amount: sum(
+          records.filter((r) => r.date.startsWith(prefix) && spending(r)),
+        ),
+      };
+    });
+    const peak = Math.max(1, ...trend.map((v) => v.amount));
+    return (
+      <>
+        <SpendingBars rows={records} hi={hi} dark={dark} hidden={hidden} />
+        <View
+          style={{
+            backgroundColor: card,
+            borderRadius: 24,
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+          }}
+        >
+          {period}
+        </View>
+        {panel(
+          <>
+            <View style={s.between}>
+              {text(t("Monthly spend", "महीने का खर्च"), 16, true)}
+              {text(money(spent), 19, true)}
+            </View>
+            <View style={{ alignItems: "center" }}>
+              <Ring data={groups} />
+              <View
+                style={{ position: "absolute", top: 53, alignItems: "center" }}
+              >
+                {text(groups.length, 20, true)}
+                {text("categories", 12, false, sub)}
+              </View>
+            </View>
+            {groups.map((g) =>
+              tap(
+                g.name,
+                () => {
+                  filterCat(g.name);
+                  filterDay(month);
+                  select("All");
+                  input("");
+                  filterWallet("All");
+                  minimum("");
+                  maximum("");
+                  showCalendar(true);
+                  go("Activity");
+                },
+                <>
+                  <View
+                    style={{
+                      height: 11,
+                      width: 11,
+                      borderRadius: 6,
+                      backgroundColor: g.color,
+                    }}
+                  />
+                  <View style={s.flex}>{text(g.name)}</View>
+                  {text(
+                    money(g.value) +
+                      " · " +
+                      ((100 * g.value) / spent).toFixed(1) +
+                      "%",
+                    14,
+                    true,
+                  )}
+                </>,
+                s.row,
+              ),
+            )}
+            {!spent && text("No purchases this month.")}
+          </>,
+        )}
+        {panel(
+          <>
+            <View style={s.between}>
+              {text("Income")}
+              {text(money(income), 16, true)}
+            </View>
+            <View style={s.between}>
+              {text("Net cash flow")}
+              {text(money(income - spent), 18, true, brand)}
+            </View>
+          </>,
+        )}
+        {panel(
+          <>
+            {text("Six-month spending", 16, true)}
+            <View style={[s.between, { alignItems: "flex-end" }]}>
+              {trend.map((v, i) =>
+                tap(
+                  v.label,
+                  () => monthOffset(offset + i - 5),
+                  <>
+                    <View
+                      style={{
+                        width: 22,
+                        backgroundColor: i === 5 ? "#c54169" : "#f5ac96",
+                        height: Math.max(3, (90 * v.amount) / peak),
+                        borderRadius: 6,
+                      }}
+                    />
+                    {text(v.label, 12, true, sub)}
+                  </>,
+                  { flex: 1, alignItems: "center", gap: space.xs },
+                ),
+              )}
+            </View>
+          </>,
+        )}
+        {navrow("Ask", AskLedger, "Explore your spending")}
+      </>
+    );
+  }
+  function tools() {
+    const group = types[page]!;
+    const relevant = ordered.filter((r) => group.includes(r.kind));
+    return (
+      <>
+        {primary("Add " + group[0]!.toLowerCase(), () =>
+          start(newItem(group[0])),
+        )}
+        {page === "Wallets" &&
+          panel(
+            <>
+              {wallets.map((w) => (
+                <View key={w} style={s.between}>
+                  {text(w, 16, true)}
+                  {text(money(balance(rows, w)), 17, true, brand)}
+                </View>
+              ))}
+            </>,
+          )}
+        {page === "Household" && period}
+        {page === "Udhaar" &&
+          text(answer("udhaar", rows, budget), 15, true, brand)}
+        {relevant.map((r) => {
+          const tracker = r.kind === "Tracker",
+            split = r.kind === "Split",
+            named = ["Category", "Account"].includes(r.kind);
+          const paid = r.paid >= owed(r),
+            days = r.days.filter((x) => x.startsWith(month));
+          const can = editAllowed(r);
+          return (
+            <View key={r.id}>
+              {panel(
+                <>
+                  <View style={s.row}>
+                    {icon(
+                      r.kind === "Category"
+                        ? symbols[r.icon] || Tag
+                        : r.kind === "Account"
+                          ? Wallet
+                          : r.kind === "Tracker"
+                            ? Calendar
+                            : r.kind === "Bill"
+                              ? Receipt
+                              : r.kind === "Goal"
+                                ? Savings
+                                : r.kind === "Split"
+                                  ? Split
+                                  : HandCoins,
+                      r.kind === "Category" ? r.color : brand,
+                    )}
+                    <View style={s.flex}>
+                      {text(r.name, 17, true)}
+                      {text(
+                        r.kind + (named ? "" : " · " + r.date),
+                        13,
+                        false,
+                        sub,
+                      )}
+                    </View>
+                    {r.kind !== "Category" && text(money(r.amount), 16, true)}
+                    {can && link("Edit", () => start(r))}
+                  </View>
+                  {tracker ? (
+                    <>
+                      {text(
+                        days.length +
+                          (days.length === 1 ? " day · " : " days · ") +
+                          money(days.length * r.amount),
+                        16,
+                        true,
+                      )}
+                      {grid(
+                        monthDate,
+                        (d) => {
+                          if (can && d <= today())
+                            void persist(
+                              {
+                                ...r,
+                                days: r.days.includes(d)
+                                  ? r.days.filter((v) => v !== d)
+                                  : [...r.days, d],
+                              },
+                              page,
+                            );
+                        },
+                        (d) => r.days.includes(d),
+                      )}
+                    </>
+                  ) : (
+                    !named && (
+                      <>
+                        {split &&
+                          text(
+                            r.people.join(", ") +
+                              " · " +
+                              money(
+                                Math.floor(r.amount / (r.people.length + 1)),
+                              ) +
+                              " each",
+                          )}
+                        {text(
+                          paid
+                            ? r.kind === "Goal"
+                              ? "Goal reached"
+                              : "Settled"
+                            : money(owed(r) - r.paid) +
+                                (r.kind === "Goal" ? " to go" : " outstanding"),
+                          15,
+                          true,
+                          brand,
+                        )}
+                        {can && !paid && (
+                          <>
+                            {link(
+                              r.kind === "Goal"
+                                ? "Add savings"
+                                : r.kind === "Bill"
+                                  ? "Mark paid"
+                                  : "Record repayment",
+                              () => {
+                                set(r);
+                                amount("");
+                                setBack(page);
+                                go("Payment");
+                              },
+                            )}
+                          </>
+                        )}
+                      </>
+                    )
+                  )}
+                </>,
+              )}
+            </View>
+          );
+        })}
+        {text(
+          "Trackers, goals, bills and IOUs are reminders. Log actual money movements in Add. Split purchases already count as expenses.",
+          13,
+          false,
+          sub,
+        )}
+      </>
+    );
+  }
+  function payment() {
+    return (
+      <>
+        {text(draft.name, 20, true)}
+        {text("Remaining " + money(owed(draft) - draft.paid))}
+        {field("Amount paid", price, amount, true)}
+        {link("Use remaining amount", () =>
+          amount(String((owed(draft) - draft.paid) / 100)),
+        )}
+        {primary("Confirm payment", () => {
+          const n = parseINR(price);
+          if (!n || n > owed(draft) - draft.paid)
+            return error("Check the payment amount.");
+          const r = { ...draft, paid: draft.paid + n };
+          if (r.kind === "Bill" && r.paid === r.amount && r.repeat) {
+            const d = new Date(r.date + "T12:00:00"),
+              day = r.billingDay || d.getDate();
+            r.billingDay = day;
+            d.setDate(1);
+            d.setMonth(d.getMonth() + 1);
+            d.setDate(
+              Math.min(
+                day,
+                new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(),
+              ),
+            );
+            r.date = dateKey(d);
+            r.paid = 0;
+          }
+          void persist(r, back);
+        })}
+      </>
+    );
+  }
+  function capture(camera: boolean, attach = false) {
+    return task(
+      "Reading your receipt…",
+      async () => {
+        const data = await scan(camera);
+        if (!data) return;
+        if (attach) {
+          if (!data.photo)
+            return error("Photo too large. Crop it and try again.");
+          patch({ receipt: data.photo });
+          keep(true);
+          return;
+        }
+        start({ ...receipt(data.text), receipt: data.photo }, "Home");
+        if (!data.photo)
+          error("Photo too large to attach. Review the extracted text.");
+      },
+      "Unable to read the photo. Try another image or paste the receipt text.",
+    );
+  }
+  function smart() {
+    const isScan = page === "Scan",
+      isAsk = page === "Ask";
+    return (
+      <>
+        {isScan ? (
+          <>
+            {text(
+              "Scan a printed English receipt. Check the total and details before saving. Photos are optional.",
+              15,
+              false,
+              sub,
+            )}
+            {primary("Take photo", () => capture(true))}
+            {link("Choose receipt image", () => capture(false))}
+          </>
+        ) : isAsk ? (
+          <>
+            {icon(AskLedger, brand, tint, 56)}
+            {text("Ask Ledger", 26, true)}
+            {text(
+              "Answers use your recorded entries and local category predictions.",
+              14,
+              false,
+              sub,
+            )}
+            {chips(
+              [
+                "Biggest category",
+                "Total last month",
+                "Budget left",
+                "Income",
+                "Udhaar",
+              ],
+              command,
+              (v) => {
+                phrase(v);
+                say(answer(v, rows, budget));
+              },
+            )}
+          </>
+        ) : (
+          <>
+            {text(
+              "Try “250 groceries”, “Yesterday 150 petrol” or “Salary 50000”. Enter one purchase at a time.",
+              15,
+              false,
+              sub,
+            )}
+            {page === "Voice" && (
+              <>
+                {text(
+                  "Your device may process speech online. You can also type below.",
+                  14,
+                  false,
+                  sub,
+                )}
+                {primary("Start listening", () =>
+                  task(
+                    "Listening…",
+                    async () => phrase(await speak(hi)),
+                    "Voice unavailable. Check microphone permissions or type the entry.",
+                  ),
+                )}
+              </>
+            )}
+          </>
+        )}
+        {field(
+          isScan
+            ? "Receipt text"
+            : isAsk
+              ? "Ask about spending"
+              : "Type an entry",
+          command,
+          phrase,
+          false,
+          true,
+        )}
+        {primary(isAsk ? "Ask Ledger" : "Review entry", () => {
+          if (!command.trim()) return error("Enter text first.");
+          if (isAsk) return say(answer(command, rows, budget));
+          const item = isScan ? receipt(command) : interpret(command, records);
+          if (!item) return error("Include one amount and a description.");
+          start(item, "Home");
+        })}
+        {!!reply && panel(text(reply, 18, true, brand))}
+      </>
+    );
+  }
+  function family() {
+    return (
+      <>
+        {text("Select a ledger", 18, true)}
+        {source.books.map((b) =>
+          link(b.name + (b.id === book.id ? " ✓" : ""), () => open(b)),
+        )}
+        {!source.user ? (
+          text("Sign in from More to share a separate family ledger.")
+        ) : (
+          <>
+            {text("Your account ID", 15, true)}
+            <Text selectable style={{ color: brand }}>
+              {source.user}
+            </Text>
+            {text(
+              "Share your ID with the family owner. Refresh from cloud in More after being added.",
+              14,
+              false,
+              sub,
+            )}
+            {!source.books.some((b) => b.owner && b.name === "Family") &&
+              primary("Create family ledger", () =>
+                task("Creating…", async () => {
+                  const b = await source.create!();
+                  choose(b);
+                  update([]);
+                  go("Home");
+                }),
+              )}
+            {book.owner &&
+              !active &&
+              panel(
+                <>
+                  {text("Family members", 18, true)}
+                  {text(
+                    "Members see every family record and can edit their own entries. Your personal ledger stays separate.",
+                    14,
+                    false,
+                    sub,
+                  )}
+                  {field("Member account ID", invite, member)}
+                  {primary("Grant family access", () =>
+                    task(
+                      "Saving…",
+                      async () => {
+                        const id = invite.trim().toLowerCase();
+                        if (!/^[a-f\d-]{36}$/.test(id) || id === source.user)
+                          return error("Enter another person’s account ID.");
+                        await source.member!(book.id, id, false);
+                        book.members.push(id);
+                        member("");
+                      },
+                      "Check the member ID or existing membership.",
+                    ),
+                  )}
+                  {book.members.map((id) => (
+                    <View key={id}>
+                      {text(id, 13)}
+                      {link("Remove member", () =>
+                        task("Removing…", async () => {
+                          await source.member!(book.id, id, true);
+                          book.members = book.members.filter((v) => v !== id);
+                        }),
+                      )}
+                    </View>
+                  ))}
+                </>,
+              )}
+          </>
+        )}
+      </>
+    );
+  }
+  function more() {
+    return (
+      <>
+        {panel(
+          <>
+            {text(t("Preferences", "पसंद"), 18, true)}
+            {navrow(
+              t("Edit preferences", "पसंद बदलें"),
+              SlidersHorizontal,
+              profile,
+              edit,
+            )}
+            {navrow(
+              hi ? "English" : "हिन्दी",
+              Languages,
+              hi ? "भाषा बदलें" : "Change language",
+              changeLanguage,
+            )}
+            {navrow(
+              "Appearance",
+              dark ? Sun : Moon,
+              dark ? "Switch to light" : "Switch to dark",
+              () => theme(!dark),
+            )}
+          </>,
+        )}
+        {panel(
+          <>
+            {text(t("Money tools", "वित्तीय साधन"), 18, true)}
+            {navrow("Wallets", Wallet, "Balances and opening amounts")}
+            {navrow("Categories", Tag, "Labels, icons and colours")}
+            {navrow("Household", Calendar, "Monthly bills and daily trackers")}
+            {navrow("Udhaar", HandCoins, "Loans, repayments and splits")}
+            {navrow("Goals", Savings, "Savings progress")}
+            {navrow("Family", Users, "Private and shared ledgers")}
+            {navrow("Ask", AskLedger, "Spending assistant")}
+          </>,
+        )}
+        {settings &&
+          panel(
+            <>
+              {text(t("Account", "खाता"), 18, true)}
+              {settings}
+            </>,
+          )}
+      </>
+    );
+  }
+  const isTab = pages.includes(page);
+  const warm = page === "Home" || page === "Insights";
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
+      <Sunset dark={dark} />
+      {page !== "Home" && (
+        <View style={[s.row, { padding: space.md }]}>
+          {!isTab || page === "Add"
+            ? tap(
+                "Back",
+                () =>
+                  go(
+                    page === "Add" || page === "Payment"
+                      ? back
+                      : types[page] || page === "Family"
+                        ? "More"
+                        : "Home",
+                  ),
+                icon(ArrowLeft, "white", "#ffffff30"),
+              )
+            : null}
+          {text(
+            page === "Add"
+              ? draft.id
+                ? "Edit " + draft.kind.toLowerCase()
+                : tr("Add") + " " + tr(k).toLowerCase()
+              : page === "More"
+                ? t("Settings", "सेटिंग्स")
+                : tr(page),
+            24,
+            true,
+            "white",
+          )}
+        </View>
+      )}
+      {!!busy && (
+        <View style={{ padding: space.xs }}>
+          {text(busy, 14, true, "white")}
+        </View>
+      )}
+      {!!err && (
+        <View
+          accessibilityRole="alert"
+          style={{
+            backgroundColor: card,
+            paddingHorizontal: space.sm,
+            paddingVertical: space.xs,
+          }}
+        >
+          {text(err, 14, true, dark ? "#ff9393" : "#b22940")}
+        </View>
+      )}
+      <ScrollView
+        key={page}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          padding: page === "Add" ? space.sm : space.md,
+          paddingTop: page === "Home" ? space.md : space.xs,
+          gap: warm ? space.md : space.sm,
+          paddingBottom: space.md,
+        }}
+      >
+        <View
+          style={
+            warm || page === "More" || page === "Activity" || page === "Add"
+              ? { gap: warm ? space.md : space.sm }
+              : sheet
+          }
+        >
+          {page === "Home"
+            ? home()
+            : page === "Activity"
+              ? activity()
+              : page === "Add"
+                ? form()
+                : page === "Insights"
+                  ? insights()
+                  : page === "More"
+                    ? more()
+                    : page === "Payment"
+                      ? payment()
+                      : page === "Family"
+                        ? family()
+                        : types[page]
+                          ? tools()
+                          : smart()}
+        </View>
+      </ScrollView>
+      {page === "Add" && (!draft.id || editAllowed(draft)) && (
+        <View
+          style={{
+            paddingHorizontal: space.sm,
+            paddingVertical: space.sm,
+            backgroundColor: card,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+          }}
+        >
+          {" "}
+          {primary(
+            confirm
+              ? "Confirm save"
+              : draft.id
+                ? "Save changes"
+                : k === "Expense"
+                  ? t("Save expense", "खर्च सेव करें")
+                  : "Save " + k.toLowerCase(),
+            save,
+          )}
+        </View>
+      )}
+      {isTab && page !== "Add" && (
+        <View
+          style={[
+            s.between,
+            {
+              paddingVertical: space.xs,
+              paddingHorizontal: space.xs,
+              borderTopWidth: 1,
+              borderColor: line,
+              backgroundColor: card,
+            },
+          ]}
+        >
+          {pages.map((name, i) => {
+            const I = navIcons[i]!,
+              color = page === name ? brand : sub;
+            return tap(
+              tr(name),
+              () => {
+                if (i === 2) start();
+                else {
+                  monthOffset(0);
+                  go(name);
+                }
+              },
+              i === 2 ? (
+                icon(Plus, "white", "#c63e68", 48)
+              ) : (
+                <>
+                  <I size={24} active={page === name} color={color} />
+                  {text(tr(name), 11, true, color)}
+                </>
+              ),
+              { alignItems: "center", gap: space.xs, flex: 1 },
+            );
+          })}
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+const s = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  row: { flexDirection: "row", gap: space.xs, alignItems: "center" },
+  between: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: space.xs,
+    alignItems: "center",
+  },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  primary: {
+    backgroundColor: "#c63e68",
+    padding: space.sm,
+    minHeight: space.action,
+    justifyContent: "center",
+    borderRadius: 32,
+    alignItems: "center",
+  },
+  hero: {
+    backgroundColor: "white",
+    padding: space.md,
+    borderRadius: 32,
+    overflow: "hidden",
+    gap: space.xs,
+  },
+  day: {
+    width: "14.28%",
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 11,
+  },
+});

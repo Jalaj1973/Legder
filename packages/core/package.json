@@ -1,0 +1,5 @@
+{
+  "name": "@ledger/core",
+  "private": true,
+  "main": "src/index.ts"
+}
