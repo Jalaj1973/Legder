@@ -1,5 +1,4 @@
 import { localSource, legacy } from "../finance/books";
-import "react-native-url-polyfill/auto";
 import { useMemo } from "react";
 import { useSQLiteContext } from "expo-sqlite";
 import { expenseStore } from "../storage/expenses";

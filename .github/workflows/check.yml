@@ -64,7 +64,7 @@ jobs:
             [[ "$EXPO_PUBLIC_SUPABASE_URL" == https://*.supabase.co ]]
             [[ "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
           fi
-          ./gradlew :app:bundleRelease :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=2
+          ./gradlew :app:bundleRelease :app:assembleRelease -PledgerSplitApks=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=2
       - name: Exercise permission prompts on Android 15
         working-directory: apps/mobile/android
         timeout-minutes: 20
@@ -75,13 +75,16 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd ledger -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
-          adb install app/build/outputs/apk/release/app-release.apk
+          adb install app/build/outputs/apk/release/app-x86_64-release.apk
           python3 ../scripts/android-smoke.py || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:E; exit 1; }
       - name: Keep tested APK for local signing
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref_type == 'branch'
         uses: actions/upload-artifact@v4
         with:
           name: ledger-android
-          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          path: apps/mobile/android/app/build/outputs/apk/release/app-*-release.apk
           if-no-files-found: error
           retention-days: 2
+      - name: Measure APK and device-specific bundle downloads
+        working-directory: apps/mobile/android
+        run: bash ../scripts/android-size.sh

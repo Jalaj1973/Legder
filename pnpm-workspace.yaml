@@ -2,3 +2,5 @@ packages:
   - apps/*
   - packages/*
 nodeLinker: hoisted
+patchedDependencies:
+  '@react-native-ml-kit/text-recognition@2.0.0': patches/mlkit-android.patch
