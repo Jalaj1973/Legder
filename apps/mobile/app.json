@@ -4,13 +4,13 @@
     "icon": "./assets/icon.png",
     "slug": "ledger",
     "scheme": "ledger",
-    "version": "0.1.0-beta.5",
+    "version": "0.1.0-beta.6",
     "platforms": ["android", "ios"],
     "ios": {
       "bundleIdentifier": "app.ledger.personal.dev"
     },
     "android": {
-      "versionCode": 5,
+      "versionCode": 6,
       "package": "app.ledger.personal.dev",
       "allowBackup": false,
       "blockedPermissions": [
@@ -25,6 +25,7 @@
     },
     "plugins": [
       "./plugins/permissions.js",
+      "./plugins/task.js",
       "./plugins/android-size.js",
       "expo-secure-store",
       [

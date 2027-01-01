@@ -1,3 +1,4 @@
+import { Session, useAndroidBack, useCheckpoint } from "../../storage/session";
 import { Text, TextInput, Wordmark } from "../../design/Typography";
 import { useContext } from "react";
 import { surface, PreviewStart } from "../../design/Surface";
@@ -134,7 +135,20 @@ export default function HomeScreen({
     () => store.source ?? localSource(legacy(store.since(0))),
     [store],
   );
+  const session = useContext(Session);
+  type Setup = {
+    step: number;
+    profiles: number[];
+    hi: boolean;
+    goal: number;
+    quick: number;
+    budget: string;
+    editing: boolean;
+  };
+  const [prior] = useState(() => session?.read<Setup>("setup"));
+  const [editing, configure] = useState(prior?.editing ?? false);
   const p = store.prefs;
+  const [saved, remember] = useState(p);
   const [saving, setSaving] = useState(false),
     [failure, setFailure] = useState(false);
   const preview = useContext(PreviewStart);
@@ -142,20 +156,21 @@ export default function HomeScreen({
     ? ["Welcome", "Profiles", "Priorities", "Entry", "Budget"].indexOf(preview)
     : -1;
   const [step, go] = useState(
-      !preview || preview === "Splash"
-        ? -1
-        : initial >= 0
-          ? initial
-          : preview === "Sign in" || preview === "Sign up"
-            ? 0
-            : 5,
+      prior?.step ??
+        (!preview || preview === "Splash"
+          ? -1
+          : initial >= 0
+            ? initial
+            : preview === "Sign in" || preview === "Sign up"
+              ? 0
+              : 5),
     ),
-    [hi, language] = useState(p?.hi ?? false),
-    [profiles, profile] = useState(p?.profiles ?? [0]),
-    [goal, focus] = useState(p?.goal ?? 0),
-    [quick, mode] = useState(p?.quick ?? 0),
+    [hi, language] = useState(prior?.hi ?? p?.hi ?? false),
+    [profiles, profile] = useState(prior?.profiles ?? p?.profiles ?? [0]),
+    [goal, focus] = useState(prior?.goal ?? p?.goal ?? 0),
+    [quick, mode] = useState(prior?.quick ?? p?.quick ?? 0),
     [budget, setBudget] = useState(
-      p?.budget ? (p.budget / 100).toFixed(2) : "",
+      prior?.budget ?? (p?.budget ? (p.budget / 100).toFixed(2) : ""),
     ),
     [limit, setLimit] = useState(p?.budget ?? 0),
     [error, warn] = useState(false);
@@ -238,8 +253,28 @@ export default function HomeScreen({
   const picks = [...new Set(profiles.flatMap((i) => tags[i]!.split(",")))];
   const back = () => {
     warn(false);
-    go(step - 1);
+    if (saving) return;
+    if (step === 1 && editing && saved) {
+      profile(saved.profiles);
+      language(saved.hi);
+      focus(saved.goal);
+      mode(saved.quick);
+      setBudget(saved.budget ? (saved.budget / 100).toFixed(2) : "");
+      configure(false);
+      go(7);
+    } else go(step - 1);
   };
+  useAndroidBack(step > 0 && step <= 4, () => {
+    back();
+    return true;
+  });
+  useCheckpoint(() => {
+    if (step >= 0)
+      session?.write(
+        "setup",
+        step <= 4 ? { step, hi, profiles, goal, quick, budget, editing } : null,
+      );
+  }, step >= 5);
   const input = (value: string, change: (v: string) => void, label: string) => (
     <TextInput
       style={[s.input, { flex: 1, minWidth: 0 }]}
@@ -267,7 +302,9 @@ export default function HomeScreen({
       await store.save?.({ hi: hindi, profiles, goal, quick, budget: value });
       setLimit(value);
       language(hindi);
-      go(next);
+      remember({ hi: hindi, profiles, goal, quick, budget: value });
+      configure(false);
+      go(editing ? 7 : next);
     } catch {
       setFailure(true);
     } finally {
@@ -529,7 +566,10 @@ export default function HomeScreen({
       source={source}
       prefs={{ hi, profiles, quick, goal, budget: limit }}
       settings={account}
-      edit={() => go(1)}
+      edit={() => {
+        configure(true);
+        go(1);
+      }}
       picks={picks}
       profile={profiles.map((i) => choices[i]![0]).join(" + ")}
       changeLanguage={() => complete(limit, 7, !hi)}

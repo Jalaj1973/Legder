@@ -1,5 +1,5 @@
 import { Text } from "../design/Typography";
-import { useState } from "react";
+
 import { View, Pressable, StyleSheet } from "react-native";
 import Svg, {
   Defs,
@@ -69,9 +69,14 @@ function series(rows: Item[], hi: boolean, period: number) {
     };
   });
 }
-export function WeekLine({ rows, hi, hidden }: Props) {
+export function WeekLine({
+  rows,
+  hi,
+  hidden,
+  point,
+  select,
+}: Props & { point: number | null; select: (n: number | null) => void }) {
   const data = series(rows, hi, 0);
-  const [point, select] = useState<number | null>(null);
   const i = point ?? 6;
   const peak = Math.max(1, ...data.map((r) => r.amount));
   const y = (idx: number) => 84 - (64 * data[idx]!.amount) / peak;
@@ -172,8 +177,14 @@ export function WeekLine({ rows, hi, hidden }: Props) {
     </View>
   );
 }
-export function SpendingBars({ rows, hi, dark, hidden }: Props) {
-  const [period, set] = useState(0);
+export function SpendingBars({
+  rows,
+  hi,
+  dark,
+  hidden,
+  period,
+  set,
+}: Props & { period: number; set: (n: number) => void }) {
   const data = series(rows, hi, period);
   const peak = Math.max(1, ...data.map((x) => x.amount));
   const ink = dark ? "#fff" : "#211c35";

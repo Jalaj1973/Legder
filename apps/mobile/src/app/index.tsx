@@ -4,7 +4,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { expenseStore } from "../storage/expenses";
 import { connect, type Preferences } from "../account/cloud";
 import Account from "../account/Account";
-export default function Home() {
+export default function Home({ task }: { task: string }) {
   const db = useSQLiteContext();
   const props = useMemo(() => {
     db.execSync(
@@ -27,6 +27,7 @@ export default function Home() {
       "create table if not exists records(id text primary key,payload text not null)",
     );
     return {
+      storage,
       client: connect(storage),
       guest: {
         ...expenseStore(db),
@@ -55,5 +56,5 @@ export default function Home() {
       },
     };
   }, [db]);
-  return <Account {...props} />;
+  return <Account task={task} {...props} />;
 }

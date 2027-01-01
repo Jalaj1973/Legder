@@ -25,7 +25,7 @@ export function Privacy({
     if (busy) return;
     set("");
     ask(false);
-    show(false);
+    if (!confirm) show(false);
     note("");
   }
   const button = (title: string, press: () => void, danger = false) => (
@@ -121,6 +121,10 @@ export function Privacy({
                     preferences, transactions and saved photos with Supabase.
                     Family ledger members can see shared entries and
                     attachments.
+                  </Text>
+                  <Text style={surface.hint}>
+                    Unfinished entries are saved locally as encrypted drafts on
+                    Android. Signing out clears account drafts on this device.
                   </Text>
                   <Text style={surface.hint}>
                     Receipt text is read locally. Camera access is optional.

@@ -1,3 +1,5 @@
+import { Session, workspace, useAndroidBack } from "../storage/session";
+import { useMemo } from "react";
 import { Privacy } from "./Privacy";
 import { Text, TextInput, Wordmark } from "../design/Typography";
 import { useContext } from "react";
@@ -14,12 +16,23 @@ import { loadAccount, type connect, type Store } from "./cloud";
 export default function Account({
   client,
   guest,
+  storage,
+  task = "preview",
 }: {
   client: ReturnType<typeof connect>;
   guest: Store;
+  storage?: Parameters<typeof workspace>[0];
+  task?: string;
 }) {
   const [user, setUser] = useState<string | null | undefined>(
     client ? undefined : null,
+  );
+  const session = useMemo(
+    () =>
+      storage && user !== undefined
+        ? workspace(storage, task, user ?? "guest")
+        : undefined,
+    [storage, task, user],
   );
   const [loaded, setStore] = useState<{ owner: string; data: Store }>();
   const store = loaded && loaded.owner === user ? loaded.data : undefined;
@@ -32,6 +45,15 @@ export default function Account({
   const [password, secret] = useState("");
   const [message, notify] = useState("");
   const [busy, wait] = useState(false);
+  useAndroidBack(form, () => {
+    if (!busy) {
+      secret("");
+      notify("");
+      if (signup) register(false);
+      else show(false);
+    }
+    return true;
+  });
   useEffect(() => {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((_event, session) => {
@@ -99,6 +121,7 @@ export default function Account({
     const { error } = await client.auth.signOut({ scope: "local" });
     if (error) notify("Sign out failed. Check your connection.");
     else {
+      session?.clear();
       setStore(undefined);
       address("");
       notify("");
@@ -124,6 +147,7 @@ export default function Account({
       body: { confirm: "DELETE", password: currentPassword },
     });
     if (error || data?.deleted !== true) throw Error("Deletion failed");
+    session?.clear();
     setStore(undefined);
     setUser(null);
     secret("");
@@ -267,31 +291,33 @@ export default function Account({
       </SafeAreaView>
     );
   return (
-    <HomeScreen
-      key={user ?? "guest"}
-      store={user ? store! : guest}
-      account={
-        <View>
-          {privacy}
-          {client || preview ? (
-            <View>
-              {status}
-              {user ? (
-                <>
-                  {link("Refresh from cloud", () => {
-                    setStore(undefined);
-                    refresh((n) => n + 1);
-                  })}
-                  {link("Sign out", logout)}
-                </>
-              ) : (
-                link("Sign in or create account", () => show(true))
-              )}
-            </View>
-          ) : null}
-        </View>
-      }
-      signedIn={!!user}
-    />
+    <Session.Provider value={session}>
+      <HomeScreen
+        key={user ?? "guest"}
+        store={user ? store! : guest}
+        account={
+          <View>
+            {privacy}
+            {client || preview ? (
+              <View>
+                {status}
+                {user ? (
+                  <>
+                    {link("Refresh from cloud", () => {
+                      setStore(undefined);
+                      refresh((n) => n + 1);
+                    })}
+                    {link("Sign out", logout)}
+                  </>
+                ) : (
+                  link("Sign in or create account", () => show(true))
+                )}
+              </View>
+            ) : null}
+          </View>
+        }
+        signedIn={!!user}
+      />
+    </Session.Provider>
   );
 }

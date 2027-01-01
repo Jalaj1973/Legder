@@ -135,6 +135,12 @@ test("onboard, validate expense, update balance and check history", async (t) =>
   await tap("Grand total · ₹504");
   assert.equal(ui.getByLabelText("Amount in rupees").value, "504");
   await tap("Back");
+  await tap("Keep editing");
+  assert.equal(ui.getByLabelText("Amount in rupees").value, "504");
+  await tap("Back");
+  await tap("Discard");
+  assert.match(ui.getByLabelText("Receipt text").value, /Grand total/);
+  await tap("Back");
   await tap("Scan");
   fill("Receipt text", "Corner Mart\nGrand total 234.50");
   await tap("Review entry");
@@ -154,6 +160,13 @@ test("onboard, validate expense, update balance and check history", async (t) =>
   await tap("Review entry");
   assert.equal(ui.getByLabelText("Amount in rupees").value, "120");
   await tap("Back");
+  await tap("Save draft");
+  await tap("Back");
+  await tap("Resume draft");
+  assert.equal(ui.getByLabelText("Amount in rupees").value, "120");
+  await tap("Back");
+  await tap("Discard");
+  assert.equal(ui.queryByText("Resume draft"), null);
   await tap("Ask");
   await tap("Biggest category");
   await find(/leads with/);

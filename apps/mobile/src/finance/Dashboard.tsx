@@ -1,3 +1,4 @@
+import { Session, useAndroidBack, useCheckpoint } from "../storage/session";
 import type { ReceiptChoices } from "./receiptAmount";
 import { Text, TextInput, Wordmark } from "../design/Typography";
 import {
@@ -21,6 +22,7 @@ import { Mark } from "../design/Mark";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   View,
+  Modal,
   ScrollView,
   Pressable,
   StyleSheet,
@@ -114,6 +116,42 @@ const types: Record<string, Kind[]> = {
   Goals: ["Goal"],
 };
 const defaults = ["Cash", "Bank"];
+type Work = {
+  key: string;
+  bookId: string;
+  draft: Item;
+  price: string;
+  people: string;
+  thumb: boolean;
+  choices?: ReceiptChoices;
+  back: string;
+  page: string;
+};
+type Screen = {
+  bookId: string;
+  stack: string[];
+  positions: Record<string, number>;
+  dark: boolean;
+  hidden: boolean;
+  query: string;
+  filter: string;
+  category: string;
+  wallet: string;
+  date: string;
+  min: string;
+  max: string;
+  calendar: boolean;
+  offset: number;
+  command: string;
+  reply: string;
+  invite: string;
+  point: number | null;
+  period: number;
+  current?: Work;
+  dirty: boolean;
+};
+const draftId = () =>
+  Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 type Props = {
   source: Source;
   prefs: Preferences;
@@ -135,47 +173,69 @@ export function Dashboard({
   showMore,
 }: Props) {
   const preview = useContext(PreviewStart);
-  const [page, setPage] = useState(
-      showMore
-        ? "More"
-        : preview &&
-            [
-              ...pages,
-              ...Object.keys(types),
-              "Family",
-              "Voice",
-              "Ask",
-              "Scan",
-              "Type",
-            ].includes(preview)
-          ? preview
-          : "Home",
+  const session = useContext(Session);
+  const [restore] = useState(() => {
+    const data = session?.read<Screen>("screen");
+    return data && source.books.some((b) => b.id === data.bookId)
+      ? data
+      : undefined;
+  });
+  const [pending, storeDrafts] = useState(
+    () => session?.read<Work[]>("drafts", true) ?? [],
+  );
+  const restoredForm = restore?.current;
+  const initialPage = showMore
+    ? "More"
+    : preview &&
+        [
+          ...pages,
+          ...Object.keys(types),
+          "Family",
+          "Voice",
+          "Ask",
+          "Scan",
+          "Type",
+        ].includes(preview)
+      ? preview
+      : "Home";
+  const [stack, navigate] = useState<string[]>(
+    restore?.stack ??
+      (initialPage === "Home" ? ["Home"] : ["Home", initialPage]),
+  );
+  const page = stack[stack.length - 1]!;
+  const [back, setBack] = useState(restoredForm?.back ?? "Home"),
+    [key, identify] = useState(restoredForm?.key ?? draftId),
+    [prompt, showPrompt] = useState(false),
+    [barPeriod, setPeriod] = useState(restore?.period ?? 0),
+    [point, setPoint] = useState<number | null>(restore?.point ?? null),
+    [dark, theme] = useState(restore?.dark ?? false),
+    [hidden, hide] = useState(restore?.hidden ?? false);
+  const [book, choose] = useState(
+      source.books.find((b) => b.id === restore?.bookId) ?? source.books[0]!,
     ),
-    [back, setBack] = useState("Home"),
-    [dark, theme] = useState(false),
-    [hidden, hide] = useState(false);
-  const [book, choose] = useState(source.books[0]!),
     [rows, update] = useState<Item[]>([]),
-    [draft, set] = useState(newItem()),
-    [price, amount] = useState(""),
+    [draft, set] = useState(restoredForm?.draft ?? newItem()),
+    [price, amount] = useState(restoredForm?.price ?? ""),
     [busy, working] = useState(""),
     [err, error] = useState(""),
     [confirm, ask] = useState(false);
-  const [query, input] = useState(""),
-    [filter, select] = useState("All"),
-    [category, filterCat] = useState("All"),
-    [wallet, filterWallet] = useState("All"),
-    [date, filterDay] = useState(""),
-    [min, minimum] = useState(""),
-    [max, maximum] = useState(""),
-    [calendar, showCalendar] = useState(false),
-    [offset, monthOffset] = useState(0),
-    [invite, member] = useState(""),
-    [command, phrase] = useState(""),
-    [reply, say] = useState(""),
-    [people, names] = useState(""),
-    [thumb, keep] = useState(false);
-  const [choices, showChoices] = useState<ReceiptChoices>();
+  const [query, input] = useState(restore?.query ?? ""),
+    [filter, select] = useState(restore?.filter ?? "All"),
+    [category, filterCat] = useState(restore?.category ?? "All"),
+    [wallet, filterWallet] = useState(restore?.wallet ?? "All"),
+    [date, filterDay] = useState(restore?.date ?? ""),
+    [min, minimum] = useState(restore?.min ?? ""),
+    [max, maximum] = useState(restore?.max ?? ""),
+    [calendar, showCalendar] = useState(restore?.calendar ?? false),
+    [offset, monthOffset] = useState(restore?.offset ?? 0),
+    [invite, member] = useState(restore?.invite ?? ""),
+    [command, phrase] = useState(restore?.command ?? ""),
+    [reply, say] = useState(restore?.reply ?? ""),
+    [people, names] = useState(restoredForm?.people ?? ""),
+    [thumb, keep] = useState(restoredForm?.thumb ?? false);
+  const [choices, showChoices] = useState<ReceiptChoices | undefined>(
+    restoredForm?.choices,
+  );
   const lock = useRef(false);
   const hi = prefs.hi;
   const t = (en: string, h: string) => (hi ? h : en);
@@ -215,13 +275,165 @@ export function Dashboard({
   };
   const active = book.id === source.books[0]!.id;
   const budget = active ? prefs.budget : 0;
+  const positions = useRef<Record<string, number>>(restore?.positions ?? {});
+  const scrollTarget = useRef({ page, y: positions.current[page] ?? 0 });
+  if (scrollTarget.current.page !== page)
+    scrollTarget.current = { page, y: positions.current[page] ?? 0 };
+  const scroll = useRef<ScrollView>(null);
+  const [ready, loaded] = useState(false);
+  function restoreScroll() {
+    const target = scrollTarget.current;
+    if (ready && target.page === page && target.y) {
+      scroll.current?.scrollTo({ y: target.y, animated: false });
+      target.y = 0;
+    }
+  }
+  useEffect(() => {
+    if (ready) {
+      const frame = requestAnimationFrame(restoreScroll);
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [ready, page]);
+  const formOpen = page === "Add" || page === "Payment";
+  const fingerprint = formOpen
+    ? JSON.stringify([draft, price, people, thumb])
+    : "";
+  const baseline = useRef(restore?.dirty ? "" : fingerprint);
+  const dirty = formOpen && baseline.current !== fingerprint;
+  const work: Work = {
+    key,
+    bookId: book.id,
+    page,
+    back,
+    draft: thumb ? draft : { ...draft, receipt: undefined },
+    price,
+    people,
+    thumb,
+    choices,
+  };
+  function draftsForSave() {
+    return dirty ? [work, ...pending.filter((x) => x.key !== key)] : pending;
+  }
+  const [storageError, storageFailed] = useState(false);
+  function checkpoint(list: Work[], history = stack) {
+    try {
+      if (formOpen) session?.write("drafts", list);
+      const snapshot: Screen = {
+        bookId: book.id,
+        stack: history,
+        positions: positions.current,
+        dark,
+        hidden,
+        query,
+        filter,
+        category,
+        wallet,
+        date,
+        min,
+        max,
+        calendar,
+        offset,
+        invite,
+        command,
+        reply,
+        point,
+        period: barPeriod,
+        dirty: formOpen && history === stack && dirty,
+        current: formOpen && history === stack ? work : undefined,
+      };
+      session?.write("screen", snapshot);
+      storageFailed(false);
+      return true;
+    } catch {
+      storageFailed(true);
+      return false;
+    }
+  }
+  useCheckpoint(() => {
+    checkpoint(draftsForSave());
+  });
   function go(p: string) {
-    if (p === "Home") monthOffset(0);
-    setPage(p);
+    if (p !== page) {
+      navigate((old) => (p === "Home" ? ["Home"] : [...old, p]));
+      if (p !== "Add") {
+        say("");
+        phrase("");
+      }
+    }
     error("");
     ask(false);
-    say("");
-    phrase("");
+  }
+  function leave(saveDraft = false, destination?: string) {
+    const list = saveDraft
+      ? draftsForSave()
+      : pending.filter((x) => x.key !== key);
+    const history = stack.slice(0, -1);
+    if (destination && history.at(-1) !== destination) {
+      const index = history.lastIndexOf(destination);
+      history.splice(index < 0 ? 1 : index + 1);
+      if (index < 0 && destination !== "Home") history.push(destination);
+    }
+    if (formOpen) {
+      if (!checkpoint(list, history) && saveDraft) return;
+      storeDrafts(list);
+      identify(draftId());
+      set(newItem());
+      amount("");
+      names("");
+      keep(false);
+      showChoices(undefined);
+    }
+    showPrompt(false);
+    ask(false);
+    error("");
+    if (!formOpen || destination) {
+      say("");
+      phrase("");
+    }
+    navigate(history.length ? history : ["Home"]);
+  }
+  function previous() {
+    if (lock.current) return true;
+    if (confirm) {
+      ask(false);
+      error("");
+      return true;
+    }
+    if (dirty) {
+      showPrompt(true);
+      return true;
+    }
+    if (page === "Home") return false;
+    leave();
+    return true;
+  }
+  useAndroidBack(true, previous);
+  function resume(w: Work) {
+    identify(w.key);
+    set(w.draft);
+    amount(w.price);
+    names(w.people);
+    keep(w.thumb);
+    showChoices(w.choices);
+    baseline.current = "";
+    setBack(w.back);
+    positions.current[w.page] = 0;
+    navigate(w.back === "Home" ? ["Home", w.page] : ["Home", w.back, w.page]);
+  }
+  function resetBook() {
+    positions.current = {};
+    monthOffset(0);
+    input("");
+    filterCat("All");
+    filterWallet("All");
+    filterDay("");
+    minimum("");
+    maximum("");
+    select("All");
+    showCalendar(false);
+    member("");
+    setPoint(null);
+    setPeriod(0);
   }
   async function task(
     label: string,
@@ -246,12 +458,15 @@ export function Dashboard({
       const records = await source.load(b);
       choose(b);
       update(records);
-      monthOffset(0);
+      resetBook();
       go("Home");
     });
   }
   useEffect(() => {
-    void task("Opening ledger…", async () => update(await source.load(book)));
+    void task("Opening ledger…", async () => {
+      update(await source.load(book));
+      loaded(true);
+    });
   }, [source]);
   const ordered = [...rows].sort(
     (a, b) =>
@@ -309,6 +524,17 @@ export function Dashboard({
   ) {
     const { choices, ...r } = entry;
     showChoices(choices);
+    identify(draftId());
+    baseline.current =
+      !r.id && (r.amount || r.name || r.receipt || choices)
+        ? ""
+        : JSON.stringify([
+            r,
+            r.amount ? String(r.amount / 100) : "",
+            r.people.join(", "),
+            !!r.receipt && !!r.id,
+          ]);
+    positions.current.Add = 0;
     setBack(origin);
     set(r);
     amount(r.amount ? String(r.amount / 100) : "");
@@ -332,7 +558,8 @@ export function Dashboard({
         ...(saved.removed ? [] : [saved]),
         ...old.filter((x) => x.id !== saved.id),
       ]);
-      go(dest);
+      if (formOpen) leave(false, dest);
+      else go(dest);
     });
   }
   const k = draft.kind;
@@ -765,7 +992,14 @@ export function Dashboard({
           )}
         </View>
         <View style={{ marginHorizontal: -space.md }}>
-          <WeekLine rows={records} hi={hi} dark={dark} hidden={hidden} />
+          <WeekLine
+            point={point}
+            select={setPoint}
+            rows={records}
+            hi={hi}
+            dark={dark}
+            hidden={hidden}
+          />
         </View>
         <View style={[s.hero, { backgroundColor: card }]}>
           <View style={s.between}>
@@ -1385,7 +1619,14 @@ export function Dashboard({
     const peak = Math.max(1, ...trend.map((v) => v.amount));
     return (
       <>
-        <SpendingBars rows={records} hi={hi} dark={dark} hidden={hidden} />
+        <SpendingBars
+          period={barPeriod}
+          set={setPeriod}
+          rows={records}
+          hi={hi}
+          dark={dark}
+          hidden={hidden}
+        />
         <View
           style={{
             backgroundColor: card,
@@ -1613,6 +1854,16 @@ export function Dashboard({
                               () => {
                                 set(r);
                                 amount("");
+                                identify(draftId());
+                                names("");
+                                keep(!!r.receipt);
+                                showChoices(undefined);
+                                baseline.current = JSON.stringify([
+                                  r,
+                                  "",
+                                  "",
+                                  !!r.receipt,
+                                ]);
                                 setBack(page);
                                 go("Payment");
                               },
@@ -1809,6 +2060,7 @@ export function Dashboard({
                   const b = await source.create!();
                   choose(b);
                   update([]);
+                  resetBook();
                   go("Home");
                 }),
               )}
@@ -1912,18 +2164,7 @@ export function Dashboard({
       {page !== "Home" && (
         <View style={[s.row, { padding: space.md }]}>
           {!isTab || page === "Add"
-            ? tap(
-                "Back",
-                () =>
-                  go(
-                    page === "Add" || page === "Payment"
-                      ? back
-                      : types[page] || page === "Family"
-                        ? "More"
-                        : "Home",
-                  ),
-                icon(ArrowLeft, "white", "#ffffff30"),
-              )
+            ? tap("Back", previous, icon(ArrowLeft, "white", "#ffffff30"))
             : null}
           {text(
             page === "Add"
@@ -1938,6 +2179,46 @@ export function Dashboard({
             "white",
           )}
         </View>
+      )}
+      {storageError &&
+        text(t("Could not save progress on this device.", "प्रगति सेव नहीं हुई।"))}
+      {prompt && (
+        <Modal
+          transparent
+          visible
+          animationType="slide"
+          onRequestClose={() => showPrompt(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              justifyContent: "flex-end",
+              backgroundColor: "#15172c66",
+            }}
+          >
+            <SafeAreaView style={{ ...sheet, padding: space.md }}>
+              {text(t("Save your progress?", "ड्राफ़्ट सेव करें?"), 20, true)}
+              {text(
+                t(
+                  "Drafts stay on this device and don't affect balances.",
+                  "ड्राफ़्ट सिर्फ़ इस डिवाइस पर रहते हैं।",
+                ),
+              )}
+              {storageError &&
+                text(
+                  t(
+                    "Save failed. Keep editing or free up space.",
+                    "सेव नहीं हुआ।",
+                  ),
+                )}
+              {primary(t("Save draft", "ड्राफ़्ट सेव करें"), () => leave(true))}
+              {link(t("Keep editing", "लिखना जारी रखें"), () =>
+                showPrompt(false),
+              )}
+              {link(t("Discard", "हटाएँ"), () => leave())}
+            </SafeAreaView>
+          </View>
+        </Modal>
       )}
       {!!busy && (
         <View style={{ padding: space.xs }}>
@@ -1958,6 +2239,15 @@ export function Dashboard({
       )}
       <ScrollView
         key={page}
+        ref={scroll}
+        onScroll={(event) => {
+          positions.current[page] = Math.max(
+            0,
+            event.nativeEvent.contentOffset.y,
+          );
+        }}
+        scrollEventThrottle={32}
+        onContentSizeChange={restoreScroll}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -1974,6 +2264,30 @@ export function Dashboard({
               : sheet
           }
         >
+          {page === "Home" &&
+            pending
+              .filter((w) => w.bookId === book.id)
+              .map((w) => (
+                <View key={w.key}>
+                  {panel(
+                    <>
+                      {text(
+                        hidden
+                          ? tr(w.draft.kind)
+                          : [
+                              w.draft.name || tr(w.draft.kind),
+                              w.price ? "₹" + w.price : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · "),
+                        16,
+                        true,
+                      )}
+                      {link(t("Resume draft", "ड्राफ़्ट खोलें"), () => resume(w))}
+                    </>,
+                  )}
+                </View>
+              ))}
           {page === "Home"
             ? home()
             : page === "Activity"
@@ -2037,7 +2351,6 @@ export function Dashboard({
               () => {
                 if (i === 2) start();
                 else {
-                  monthOffset(0);
                   go(name);
                 }
               },

@@ -112,3 +112,33 @@ test("delivery receipts keep competing cash and grand totals for review", () => 
     42000,
   );
 });
+
+test("local drafts survive new tasks while navigation and sign-out respect user boundaries", async () => {
+  const { workspace } = await import("../src/storage/workspace.ts");
+  const rows = new Map();
+  const db = {
+    getItem: (k) => rows.get(k),
+    setItem: (k, v) => rows.set(k, v),
+    removeItem: (k) => rows.delete(k),
+  };
+  const one = workspace(db, "activity", "owner");
+  one.write("screen", {
+    stack: ["Home", "Activity", "Add"],
+    query: "market",
+    positions: { Activity: 640 },
+  });
+  one.write("drafts", [{ price: "1450" }]);
+  const restored = workspace(db, "activity", "owner");
+  assert.equal(restored.read("screen").positions.Activity, 640);
+  const fresh = workspace(db, "new", "owner");
+  assert.equal(fresh.read("screen"), undefined);
+  assert.equal(fresh.read("drafts", true)[0].price, "1450");
+  const guest = workspace(db, "activity", "guest");
+  assert.equal(guest.read("drafts", true), undefined);
+  guest.write("drafts", [{ price: "100" }]);
+  one.clear();
+  one.write("drafts", [{ price: "stale" }]);
+  assert.equal(restored.read("drafts", true), undefined);
+  assert.equal(restored.read("screen"), undefined);
+  assert.equal(guest.read("drafts", true)[0].price, "100");
+});

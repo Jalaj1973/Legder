@@ -27,22 +27,22 @@ class StartupBoundary extends Component<{ children: ReactNode }> {
   }
 }
 
-function Ledger() {
+function Ledger({ ledgerTask }: { ledgerTask: string }) {
   const [loaded, error] = useFonts(fonts);
   if (!loaded && !error) return null;
   return (
     <SQLiteProvider databaseName="guest.db" onInit={initialize}>
-      <Home />
+      <Home task={ledgerTask} />
     </SQLiteProvider>
   );
 }
 
 // Ledger uses a single native root. Screen navigation lives inside Home.
-function Root() {
+function Root({ ledgerTask = "local" }: { ledgerTask?: string }) {
   return (
     <SafeAreaProvider>
       <StartupBoundary>
-        <Ledger />
+        <Ledger ledgerTask={ledgerTask} />
       </StartupBoundary>
     </SafeAreaProvider>
   );
