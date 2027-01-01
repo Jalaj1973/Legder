@@ -22,6 +22,8 @@ import { Mark } from "../design/Mark";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Modal,
   ScrollView,
   Pressable,
@@ -281,6 +283,9 @@ export function Dashboard({
     scrollTarget.current = { page, y: positions.current[page] ?? 0 };
   const scroll = useRef<ScrollView>(null);
   const [ready, loaded] = useState(false);
+  function trackScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    positions.current[page] = Math.max(0, event.nativeEvent.contentOffset.y);
+  }
   function restoreScroll() {
     const target = scrollTarget.current;
     if (ready && target.page === page && target.y) {
@@ -368,7 +373,7 @@ export function Dashboard({
       ? draftsForSave()
       : pending.filter((x) => x.key !== key);
     const history = stack.slice(0, -1);
-    if (destination && history.at(-1) !== destination) {
+    if (destination && history[history.length - 1] !== destination) {
       const index = history.lastIndexOf(destination);
       history.splice(index < 0 ? 1 : index + 1);
       if (index < 0 && destination !== "Home") history.push(destination);
@@ -2240,13 +2245,10 @@ export function Dashboard({
       <ScrollView
         key={page}
         ref={scroll}
-        onScroll={(event) => {
-          positions.current[page] = Math.max(
-            0,
-            event.nativeEvent.contentOffset.y,
-          );
-        }}
-        scrollEventThrottle={32}
+        onScroll={trackScroll}
+        onScrollEndDrag={trackScroll}
+        onMomentumScrollEnd={trackScroll}
+        scrollEventThrottle={16}
         onContentSizeChange={restoreScroll}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
