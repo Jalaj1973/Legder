@@ -1,3 +1,4 @@
+import type { ReceiptChoices } from "./receiptAmount";
 import { Text, TextInput, Wordmark } from "../design/Typography";
 import {
   Savings,
@@ -174,6 +175,7 @@ export function Dashboard({
     [reply, say] = useState(""),
     [people, names] = useState(""),
     [thumb, keep] = useState(false);
+  const [choices, showChoices] = useState<ReceiptChoices>();
   const lock = useRef(false);
   const hi = prefs.hi;
   const t = (en: string, h: string) => (hi ? h : en);
@@ -301,7 +303,12 @@ export function Dashboard({
     set((r) => ({ ...r, ...values }));
     error("");
   }
-  function start(r: Item = newItem(), origin = page) {
+  function start(
+    entry: Item & { choices?: ReceiptChoices } = newItem(),
+    origin = page,
+  ) {
+    const { choices, ...r } = entry;
+    showChoices(choices);
     setBack(origin);
     set(r);
     amount(r.amount ? String(r.amount / 100) : "");
@@ -1041,6 +1048,42 @@ export function Dashboard({
                   }}
                 />
               </View>
+              {choices && (
+                <View style={{ gap: space.xs }}>
+                  {text(
+                    t(
+                      "Two amounts found. Choose what you paid or enter another amount.",
+                      "दो रकम मिलीं। भुगतान की गई रकम चुनें या खुद भरें।",
+                    ),
+                    14,
+                    true,
+                    ink,
+                  )}
+                  {(
+                    [
+                      ["Grand total", "कुल बिल", choices.grand],
+                      ["Cash to collect", "नकद देय", choices.cash],
+                    ] as const
+                  ).map(([en, hindi, value]) => {
+                    const label = t(en, hindi) + " · " + money(value);
+                    const selected = parseINR(price) === value;
+                    return tap(
+                      label,
+                      () => {
+                        amount(String(value / 100));
+                        error("");
+                        ask(false);
+                      },
+                      text(label, 15, true, selected ? "white" : ink),
+                      {
+                        padding: space.sm,
+                        borderRadius: 16,
+                        backgroundColor: selected ? "#a82c56" : tint,
+                      },
+                    );
+                  })}
+                </View>
+              )}
             </>
           )}
           {field(

@@ -1,4 +1,4 @@
-import { receiptAmount } from "./receiptAmount";
+import { reviewReceipt } from "./receiptAmount";
 import { receiptLimit } from "./receiptPhoto";
 import { z } from "zod";
 import { formatINR, parseINR } from "@ledger/core";
@@ -184,7 +184,7 @@ export function receipt(text: string) {
     .filter(Boolean);
   return {
     ...newItem(),
-    amount: receiptAmount(text),
+    ...reviewReceipt(text),
     name: (lines[0] || "").slice(0, 80),
     category: classify(text),
     note: text.slice(0, 3000),

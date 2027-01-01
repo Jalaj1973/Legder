@@ -4,13 +4,13 @@
     "icon": "./assets/icon.png",
     "slug": "ledger",
     "scheme": "ledger",
-    "version": "0.1.0-beta.3",
+    "version": "0.1.0-beta.4",
     "platforms": ["android", "ios"],
     "ios": {
       "bundleIdentifier": "app.ledger.personal.dev"
     },
     "android": {
-      "versionCode": 3,
+      "versionCode": 4,
       "package": "app.ledger.personal.dev",
       "allowBackup": false,
       "blockedPermissions": [

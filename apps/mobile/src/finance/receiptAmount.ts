@@ -105,3 +105,60 @@ export function receiptAmount(input: string): number {
   if (confirmed.length) return 0;
   return strongest?.size === 1 ? [...strongest][0]! : 0;
 }
+
+export type ReceiptChoices = { grand: number; cash: number };
+const collection = /\bcash\s+to\s+be\s+c[op0]llected\b/i;
+const grandLabel = /\bgrand\s+total\b/i;
+function priceCell(value: string) {
+  const cell = value.trim().replace(/^(?:[:=₹\s]|rs\.?|inr)+/i, "");
+  if (!/^[\d,]+(?:\.\d{1,2})?$/.test(cell)) return;
+  return amounts(cell)[0];
+}
+
+export function reviewReceipt(input: string): {
+  amount: number;
+  choices?: ReceiptChoices;
+} {
+  const amount = receiptAmount(input);
+  const lines = input
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const gi = lines.findIndex((l) => grandLabel.test(l));
+  const ci = lines.findIndex((l) => collection.test(l));
+  if (
+    gi < 0 ||
+    ci <= gi ||
+    ci - gi > 8 ||
+    lines.filter((l) => grandLabel.test(l)).length !== 1 ||
+    lines.filter((l) => collection.test(l)).length !== 1
+  )
+    return { amount };
+  const grandTail = lines[gi]!.split(grandLabel)[1]!;
+  const cashTail = lines[ci]!.split(collection)[1]!;
+  let grand = priceCell(grandTail);
+  let cash = priceCell(cashTail);
+  const empty = (s: string) => /^[\s:₹=]*$/.test(s);
+  if (empty(grandTail) && gi + 1 < ci) grand = priceCell(lines[gi + 1]!);
+  if (grand && empty(cashTail)) cash = priceCell(lines[ci + 1] ?? "");
+  // ML Kit sometimes emits all labels first, then the right-hand
+  // column. Only pair the final two cells after an explicit rounding row.
+  if (
+    !grand &&
+    empty(grandTail) &&
+    empty(cashTail) &&
+    lines
+      .slice(Math.max(0, gi - 6), ci)
+      .some((l) => /\b(?:r|f:?)ound\s*off\b/i.test(l))
+  ) {
+    const tail = lines.slice(ci + 1, ci + 16);
+    const round = tail.findIndex((l) => /^[+-]\s*0\.\d{1,2}$/.test(l));
+    if (round >= 0 && !priceCell(tail[round + 3] ?? "")) {
+      grand = priceCell(tail[round + 1] ?? "");
+      cash = priceCell(tail[round + 2] ?? "");
+    }
+  }
+  if (!grand || !cash || (amount && amount !== grand)) return { amount };
+  if (grand === cash) return { amount: grand };
+  return { amount: 0, choices: { grand, cash } };
+}

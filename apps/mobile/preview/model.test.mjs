@@ -76,3 +76,39 @@ test("partial number words cannot confirm a smaller charge", () => {
     0,
   );
 });
+
+test("delivery receipts keep competing cash and grand totals for review", () => {
+  const columns = [
+    "Sub",
+    "Total",
+    "(CGST 2.5%",
+    "SGST 2.5%",
+    "Grand Total",
+    "F:ound off",
+    "Scan to mark ready",
+    "Cash to be cpllected:",
+    "453.C0",
+    "(40.00)",
+    "70.C0",
+    "10.33",
+    "10.33",
+    "+0.34",
+    "504.00",
+    "512",
+    "Thanks",
+  ].join("\n");
+  for (const text of [
+    columns,
+    "Grand Total ₹504.00\nCash on Delivery\nCash to be collected: ₹512",
+  ]) {
+    const r = receipt(text);
+    assert.equal(r.amount, 0);
+    assert.deepEqual(r.choices, { grand: 50400, cash: 51200 });
+  }
+  assert.equal(receipt(columns.replace("512", "504")).amount, 50400);
+  assert.equal(receipt(columns.replace("+0.34", "")).choices, undefined);
+  assert.equal(
+    receipt("Grand total 420\nCash to be collected: 420").amount,
+    42000,
+  );
+});

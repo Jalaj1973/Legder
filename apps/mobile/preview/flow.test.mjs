@@ -127,6 +127,15 @@ test("onboard, validate expense, update balance and check history", async (t) =>
   assert.equal(ui.getByLabelText("Amount in rupees").value, "150");
   await tap("Save expense");
   await tap("Scan");
+  fill("Receipt text", "Cafe\nGrand total 504.00\nCash to be collected: 512");
+  await tap("Review entry");
+  assert.equal(ui.getByLabelText("Amount in rupees").value, "");
+  await tap("Cash to collect · ₹512");
+  assert.equal(ui.getByLabelText("Amount in rupees").value, "512");
+  await tap("Grand total · ₹504");
+  assert.equal(ui.getByLabelText("Amount in rupees").value, "504");
+  await tap("Back");
+  await tap("Scan");
   fill("Receipt text", "Corner Mart\nGrand total 234.50");
   await tap("Review entry");
   assert.equal(ui.getByLabelText("Amount in rupees").value, "234.5");
