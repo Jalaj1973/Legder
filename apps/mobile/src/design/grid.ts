@@ -8,4 +8,4 @@ export const space = {
   control: 48,
   action: 56,
 } as const;
-export const accent = "#c63e68";
+export const accent = "#365f61";

@@ -7,14 +7,18 @@ import {
   type TextStyle,
 } from "react-native";
 import type { ReactNode } from "react";
-function face(style: TextStyle | undefined, value: ReactNode): TextStyle {
+function face(
+  style: TextStyle | undefined,
+  value: ReactNode,
+  sans = false,
+): TextStyle {
   const size = style?.fontSize ?? 14;
   const hindi = /[\u0900-\u097f]/.test(
     Array.isArray(value) ? value.join("") : String(value ?? ""),
   );
   const weight = Number(style?.fontWeight) || 400;
   const amount = String(value ?? "").includes("₹");
-  const display = !amount && size >= 23 && weight >= 600;
+  const display = !sans && !amount && size >= 23 && weight >= 600;
   const family = hindi
     ? weight >= 600
       ? "MuktaStrong"
@@ -44,10 +48,22 @@ function face(style: TextStyle | undefined, value: ReactNode): TextStyle {
       : {}),
   };
 }
-export function Text({ style, children, ...props }: TextProps) {
+export function Text({
+  style,
+  children,
+  sans,
+  ...props
+}: TextProps & { sans?: boolean }) {
   const flat = StyleSheet.flatten(style);
   return (
-    <NativeText {...props} style={[style, face(flat, children)]}>
+    <NativeText
+      {...props}
+      style={[
+        style,
+        face(flat, children, sans),
+        sans ? { letterSpacing: 0 } : undefined,
+      ]}
+    >
       {children}
     </NativeText>
   );

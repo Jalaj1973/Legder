@@ -1,3 +1,8 @@
+import { Launch } from "../design/Launch";
+import { midnight } from "../design/midnight";
+import Svg, { Circle, Path } from "react-native-svg";
+import { BalanceArt } from "../design/BalanceArt";
+import { Reveal } from "../design/Motion";
 import { Session, useAndroidBack, useCheckpoint } from "../storage/session";
 import type { ReceiptChoices } from "./receiptAmount";
 import { Text, TextInput, Wordmark } from "../design/Typography";
@@ -14,7 +19,7 @@ import {
   Milk,
 } from "../design/icons";
 import { useContext } from "react";
-import { PreviewStart } from "../design/Surface";
+import { PreviewStart, PreviewDark } from "../design/Surface";
 import { Languages, SlidersHorizontal } from "../design/icons";
 import { BookOpen } from "../design/icons";
 import { space } from "../design/grid";
@@ -85,16 +90,30 @@ import {
   schema,
 } from "./model";
 import { type Book, type Source } from "./books";
-import { Sunset, WeekLine, SpendingBars } from "./Spending";
-import { Ring } from "./Charts";
+import { ThemeBackdrop, WeekLine, SpendingBars } from "./Spending";
+
 import { scan, speak } from "./capture";
 import type { Preferences } from "../account/cloud";
+function SearchGlass({ color }: { color: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={10} cy={10} r={7} stroke={color} strokeWidth={2} />
+      <Path
+        d="M15 15L21 21"
+        strokeWidth={2}
+        stroke={color}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 const colors = [
-  "#ca406d",
-  "#712175",
-  "#ef9247",
-  "#c256ae",
-  "#2883d5",
+  "#5b7876",
+  "#eea46f",
+  "#e99852",
+  "#4caa98",
+  "#6089bc",
   "#e25867",
 ];
 const symbols: Record<string, LedgerIcon> = {
@@ -161,6 +180,7 @@ type Props = {
   edit: () => void;
   picks: string[];
   profile: string;
+  accountName: string;
   changeLanguage: () => void;
   showMore: boolean;
 };
@@ -171,11 +191,17 @@ export function Dashboard({
   edit,
   picks,
   profile,
+  accountName,
   changeLanguage,
   showMore,
 }: Props) {
   const preview = useContext(PreviewStart);
+  const previewDark = useContext(PreviewDark);
   const session = useContext(Session);
+  const [nickname, rename] = useState(
+    () => session?.read<string>("displayName", true) ?? "",
+  );
+  const displayName = nickname.trim() || accountName;
   const [restore] = useState(() => {
     const data = session?.read<Screen>("screen");
     return data && source.books.some((b) => b.id === data.bookId)
@@ -210,7 +236,7 @@ export function Dashboard({
     [prompt, showPrompt] = useState(false),
     [barPeriod, setPeriod] = useState(restore?.period ?? 0),
     [point, setPoint] = useState<number | null>(restore?.point ?? null),
-    [dark, theme] = useState(restore?.dark ?? false),
+    [dark, theme] = useState(restore?.dark ?? previewDark),
     [hidden, hide] = useState(restore?.hidden ?? false);
   const [book, choose] = useState(
       source.books.find((b) => b.id === restore?.bookId) ?? source.books[0]!,
@@ -262,13 +288,15 @@ export function Dashboard({
     Ask: "पूछें",
   };
   const tr = (v: string) => (hi ? titles[v] || v : v);
-  const bg = dark ? "#101423" : "#fff8f4",
-    card = dark ? "#1c2236" : "#fff",
-    ink = dark ? "#f4f6ff" : "#16182c",
-    sub = dark ? "#adb9d5" : "#626a82",
-    brand = dark ? "#ffb2c3" : "#b52f57",
-    tint = dark ? "#303958" : "#fff0ee",
-    line = dark ? "#343f58" : "#f3e9e7";
+  const bg = dark ? midnight.background : "#f6f8f8",
+    card = dark ? midnight.surface : "#fff",
+    ink = dark ? midnight.ink : "#203238",
+    sub = dark ? midnight.muted : "#52676a",
+    brand = dark ? midnight.sand : "#365f61",
+    tint = dark ? midnight.raised : "#e1ebea",
+    line = dark ? midnight.border : "#dce5e4";
+  const flat = page === "Activity" || page === "Insights";
+  const accent = dark ? midnight.sand : "#bdcfcb";
   const sheet = {
     backgroundColor: card,
     borderRadius: 32,
@@ -459,7 +487,7 @@ export function Dashboard({
     }
   }
   function open(b: Book) {
-    return task("Opening ledger…", async () => {
+    return task("Loading entries…", async () => {
       const records = await source.load(b);
       choose(b);
       update(records);
@@ -468,10 +496,9 @@ export function Dashboard({
     });
   }
   useEffect(() => {
-    void task("Opening ledger…", async () => {
+    void task("Loading entries…", async () => {
       update(await source.load(book));
-      loaded(true);
-    });
+    }).finally(() => loaded(true));
   }, [source]);
   const ordered = [...rows].sort(
     (a, b) =>
@@ -516,7 +543,8 @@ export function Dashboard({
     name,
     value,
     color:
-      custom.find((c) => c.name === name)?.color || colors[i % colors.length]!,
+      custom.find((c) => c.name === name)?.color ||
+      (dark ? midnight.categories : colors)[i % colors.length]!,
   }));
   const editAllowed = (r: Item) => book.owner || r.author === source.user;
   function patch(values: Partial<Item>) {
@@ -678,7 +706,13 @@ export function Dashboard({
       accessibilityLabel={label}
       disabled={!!busy}
       onPress={fn}
-      style={({ pressed }) => [style, { opacity: pressed ? 0.64 : 1 }]}
+      style={({ pressed }) => [
+        style,
+        {
+          opacity: pressed ? 0.72 : 1,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+        },
+      ]}
     >
       {children}
     </Pressable>
@@ -712,7 +746,10 @@ export function Dashboard({
     </View>
   );
   const primary = (label: string, fn: () => void) =>
-    tap(label, fn, text(label, 16, true, "white"), s.primary);
+    tap(label, fn, text(label, 16, true, dark ? bg : "white"), [
+      s.primary,
+      { backgroundColor: dark ? accent : ink },
+    ]);
   const link = (label: string, fn: () => void) =>
     tap(label, fn, text(label, 14, true, brand), { paddingVertical: space.xs });
   const chips = (opts: string[], val: string, fn: (v: string) => void) => (
@@ -728,8 +765,9 @@ export function Dashboard({
           minHeight: space.xl,
           paddingVertical: space.xs,
           borderRadius: 24,
-          backgroundColor: v === val ? "#bb315c" : dark ? bg : "#fff8f6",
-          borderColor: v === val ? "#c63e68" : line,
+          backgroundColor:
+            v === val ? (dark ? "#505b71" : ink) : dark ? bg : "#f3f7f7",
+          borderColor: v === val ? (dark ? "#505b71" : ink) : line,
           borderWidth: 1,
         }),
       )}
@@ -846,9 +884,9 @@ export function Dashboard({
           I,
           dark
             ? green
-              ? "#83efc6"
+              ? "#b0d4dc"
               : orange
-                ? "#ffbe88"
+                ? "#eac8a6"
                 : brand
             : cat?.color ||
                 (r.kind === "Income"
@@ -875,34 +913,47 @@ export function Dashboard({
           {text(
             r.from +
               " · " +
-              (r.date === today()
-                ? t("Today", "आज")
-                : new Date(r.date + "T12:00:00").toLocaleDateString(
-                    hi ? "hi-IN" : "en-IN",
-                    { day: "numeric", month: "short" },
-                  )),
+              (page === "Activity"
+                ? r.category
+                : r.date === today()
+                  ? t("Today", "आज")
+                  : new Date(r.date + "T12:00:00").toLocaleDateString(
+                      hi ? "hi-IN" : "en-IN",
+                      { day: "numeric", month: "short" },
+                    )),
             12,
             false,
             sub,
           )}
         </View>
         {text(
-          (r.kind === "Income" ? "+" : spending(r) ? "−" : "") +
-            money(r.amount),
+          hidden
+            ? "••••"
+            : (r.kind === "Income" ? "+" : spending(r) ? "−" : "") +
+                money(r.amount),
           15,
           true,
-          r.kind === "Income" ? "#12a986" : ink,
+          r.kind === "Income" ? (dark ? "#b0d4dc" : "#12695b") : ink,
         )}
       </>,
       s.row,
     );
   }
   const list = (items: Item[]) =>
-    panel(
-      items.length
-        ? items.map(row)
-        : text(t("No entries yet.", "कोई एंट्री नहीं।"), 14, false, sub),
-    );
+    items.length
+      ? items.map((r) => (
+          <View
+            key={r.id}
+            style={{
+              paddingVertical: 8,
+              borderBottomWidth: 1,
+              borderColor: line,
+            }}
+          >
+            {row(r)}
+          </View>
+        ))
+      : text(t("No entries yet.", "कोई एंट्री नहीं।"), 14, false, sub);
   const period = (
     <View style={s.between}>
       {link("‹ " + t("Previous", "पिछला"), () => monthOffset(offset - 1))}
@@ -967,36 +1018,206 @@ export function Dashboard({
       .sort((a, b) => a.date.localeCompare(b.date));
     return (
       <>
-        <View style={s.between}>
-          {tap(
-            "Choose ledger",
-            () => go("Family"),
-            <>
-              <Mark />
+        <View style={s.hero}>
+          <BalanceArt dark={dark} />
+          <View style={s.between}>
+            {tap(
+              "Choose ledger",
+              () => go("Family"),
+              <>
+                <Mark dark={dark} size={40} />
+                <View style={[s.flex, { gap: space.xs }]}>
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 13, lineHeight: 16, color: "#303c46" }}
+                  >
+                    {displayName ? "Ledger · " : ""}
+                    {active ? profile : book.name} ⌄
+                  </Text>
+                  {displayName ? (
+                    <Text
+                      sans
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      style={{
+                        fontSize: 30,
+                        lineHeight: 40,
+                        color: "#19242c",
+                        fontWeight: "700",
+                      }}
+                    >
+                      {t("Hi, ", "नमस्ते, ") + displayName}
+                    </Text>
+                  ) : (
+                    <Wordmark size={30} color="#19242c" />
+                  )}
+                </View>
+              </>,
+              [s.row, s.flex],
+            )}
+            {tap(
+              "Appearance",
+              () => theme(!dark),
+              icon(dark ? Sun : Moon, "#19242c", "#ffffff80"),
+            )}
+            {tap(
+              "Preferences",
+              () => go("More"),
+              icon(Settings2, "#19242c", "#ffffff80"),
+            )}
+          </View>
+          <View
+            style={{
+              ...s.row,
+              backgroundColor: dark ? midnight.background : "#203238",
+              paddingHorizontal: 16,
+              paddingVertical: 16,
+              borderRadius: 20,
+            }}
+          >
+            {tap(
+              "Toggle balance",
+              () => hide(!hidden),
+              <>
+                {text(
+                  budgetFirst
+                    ? t("Budget left", "बचा बजट")
+                    : t("Total balance", "कुल बैलेंस"),
+                  13,
+                  false,
+                  "#f2f4f6",
+                )}
+                {hidden ? (
+                  <EyeOff size={16} color="white" />
+                ) : (
+                  <Eye size={16} color="white" />
+                )}
+              </>,
+              [s.row, { minHeight: 40 }],
+            )}
+            <Reveal key={visible} style={s.flex}>
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={{
+                  color: "white",
+                  fontSize: 30,
+                  fontWeight: "700",
+                  textAlign: "right",
+                  letterSpacing: -1,
+                }}
+              >
+                {visible}
+              </Text>
+            </Reveal>
+          </View>
+        </View>
+        <View style={s.row}>
+          {(
+            [
+              [ArrowDownLeft, t("Income", "मासिक आय"), income],
+              [ArrowUpRight, t("Expenses", "मासिक खर्च"), spent],
+            ] as const
+          ).map(([I, label, value], i) => (
+            <View
+              key={label}
+              style={[
+                s.row,
+                s.flex,
+                i === 1 && {
+                  borderLeftWidth: 1,
+                  borderColor: line,
+                  paddingLeft: 16,
+                },
+              ]}
+            >
+              {icon(I, brand, tint, 32)}
               <View style={s.flex}>
-                <Wordmark size={26} />
+                {text(
+                  label +
+                    " · " +
+                    monthDate.toLocaleDateString(hi ? "hi-IN" : "en-IN", {
+                      month: "short",
+                    }),
+                  12,
+                  false,
+                  sub,
+                )}
                 <Text
                   numberOfLines={1}
-                  style={{ color: "white", fontSize: 13, lineHeight: 16 }}
+                  adjustsFontSizeToFit
+                  style={{ fontSize: 16, fontWeight: "700", color: ink }}
                 >
-                  {active ? profile : book.name} ⌄
+                  {hidden ? "••••" : money(value)}
                 </Text>
               </View>
-            </>,
-            [s.row, { flex: 1, flexShrink: 1 }],
-          )}
-          {tap(
-            "Appearance",
-            () => theme(!dark),
-            icon(dark ? Sun : Moon, "white", "#ffffff30"),
-          )}
-          {tap(
-            "Preferences",
-            () => go("More"),
-            icon(Settings2, "white", "#ffffff30"),
-          )}
+            </View>
+          ))}
         </View>
-        <View style={{ marginHorizontal: -space.md }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: dark ? card : "#e6eeee",
+            borderRadius: 24,
+          }}
+        >
+          {(["Scan", "Voice", "Type", "Ask"] as const).map((v, i) => {
+            const Glyph = [ScanLine, Mic, QuickEntry, AskLedger][i]!;
+            return tap(
+              v,
+              () => go(v),
+              <>
+                {i > 0 && (
+                  <View
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      height: 16,
+                      width: 1,
+                      backgroundColor: dark ? line : "#c4d3d3",
+                    }}
+                  />
+                )}
+                <Glyph size={18} color={brand} />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ fontSize: 13, fontWeight: "600", color: ink }}
+                >
+                  {tr(v)}
+                </Text>
+              </>,
+              { ...s.row, flex: 1, minHeight: 48, justifyContent: "center" },
+            );
+          })}
+        </View>
+        {page === "Home" &&
+          pending
+            .filter((w) => w.bookId === book.id)
+            .map((w) => (
+              <View key={w.key}>
+                {panel(
+                  <>
+                    {text(
+                      hidden
+                        ? tr(w.draft.kind)
+                        : [
+                            w.draft.name || tr(w.draft.kind),
+                            w.price ? "₹" + w.price : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                      16,
+                      true,
+                    )}
+                    {link(t("Resume draft", "ड्राफ़्ट खोलें"), () => resume(w))}
+                  </>,
+                )}
+              </View>
+            ))}
+        <View>
           <WeekLine
             point={point}
             select={setPoint}
@@ -1004,191 +1225,119 @@ export function Dashboard({
             hi={hi}
             dark={dark}
             hidden={hidden}
-          />
-        </View>
-        <View style={[s.hero, { backgroundColor: card }]}>
-          <View style={s.between}>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={{
-                flex: 1,
-                color: ink,
-                fontWeight: "700",
-                fontSize: 34,
-                letterSpacing: -1,
-                lineHeight: 40,
-              }}
-            >
-              {visible}
-            </Text>
-            {tap(
-              "Toggle balance",
-              () => hide(!hidden),
-              <>
-                {text("INR", 12, true, brand)}
-                {hidden ? (
-                  <EyeOff color={brand} size={16} />
-                ) : (
-                  <Eye color={brand} size={16} />
-                )}
-              </>,
-              [
-                s.row,
-                {
-                  paddingVertical: 8,
-                  paddingHorizontal: 16,
-                  backgroundColor: tint,
-                  borderRadius: 24,
-                },
-              ],
-            )}
-          </View>
-          {text(
-            budgetFirst
-              ? t("Budget left", "बचा बजट")
-              : t("Total balance", "कुल बैलेंस"),
-            14,
-            false,
-            sub,
-          )}
-          <View
-            style={{
-              height: 1,
-              backgroundColor: line,
-              marginVertical: space.xs,
+            period={barPeriod}
+            set={(v) => {
+              setPoint(null);
+              setPeriod(v);
             }}
           />
-          <View style={s.between}>
-            {[
-              [ArrowDownLeft, t("Income", "मासिक आय"), income],
-              [ArrowUpRight, t("Expenses", "मासिक खर्च"), spent],
-            ].map(([I, n, v], i) => (
-              <View key={i} style={[s.row, { flex: 1 }]}>
-                {icon(
-                  I as LedgerIcon,
-                  i ? "#ce4266" : "#117862",
-                  i ? "#ffedf1" : "#dff7ed",
-                  32,
-                )}
-                <View style={s.flex}>
-                  {text(
-                    String(n) +
-                      " · " +
-                      monthDate.toLocaleDateString(hi ? "hi-IN" : "en-IN", {
-                        month: "short",
-                      }),
-                    12,
-                    false,
-                    sub,
-                  )}
-                  {text(hidden ? "••••" : money(Number(v)), 16, true, ink)}
-                </View>
-              </View>
-            ))}
-          </View>
         </View>
-        <View
-          style={{
-            ...s.row,
-            justifyContent: "space-around",
-            backgroundColor: card,
-            borderRadius: 28,
-            padding: space.sm,
-          }}
-        >
-          {(["Scan", "Voice", "Type", "Ask"] as const).map((v, i) =>
-            tap(
-              v,
-              () => go(v),
+        {active && (
+          <View
+            style={{
+              gap: 8,
+              borderTopWidth: 1,
+              borderColor: line,
+              paddingTop: space.sm,
+            }}
+          >
+            <View style={s.between}>
+              {text(t("Monthly budget", "महीने का बजट"), 16, true)}
+              {link(budget ? monthName : t("Set budget", "बजट बनाएँ"), edit)}
+            </View>
+            {!!budget && (
               <>
-                {icon(
-                  [ScanLine, Mic, QuickEntry, AskLedger][i]!,
-                  dark
-                    ? ["#b5baff", "#87e6c6", "#ffc485", "#deb0ff"][i]
-                    : ["#bb345e", "#09795e", "#a85612", "#9446ca"][i],
-                  dark
-                    ? ["#272952", "#143b37", "#422d22", "#382742"][i]
-                    : ["#fde6ee", "#d8f7ed", "#ffedd8", "#f3e6ff"][i],
-                  48,
-                )}
-                {text(tr(v), 13, true)}
-              </>,
-              { alignItems: "center", gap: space.xs, flex: 1 },
-            ),
-          )}
-        </View>
-        {active &&
-          panel(
-            <>
-              <View style={s.between}>
-                {text(t("Monthly budget", "महीने का बजट"), 16, true)}
-                {link(budget ? monthName : t("Set budget", "बजट बनाएँ"), edit)}
-              </View>
-              {!!budget && (
-                <>
+                <View
+                  style={{
+                    height: 8,
+                    borderRadius: 8,
+                    backgroundColor: tint,
+                  }}
+                >
                   <View
                     style={{
+                      width: hidden
+                        ? "0%"
+                        : `${Math.min(100, (100 * spent) / budget)}%`,
                       height: 8,
                       borderRadius: 8,
-                      backgroundColor: tint,
+                      backgroundColor: spent > budget ? "#eb616e" : brand,
                     }}
-                  >
-                    <View
-                      style={{
-                        width: `${Math.min(100, (100 * spent) / budget)}%`,
-                        height: 8,
-                        borderRadius: 8,
-                        backgroundColor: spent > budget ? "#eb616e" : "#c63e68",
-                      }}
-                    />
-                  </View>
-                  <View style={s.between}>
-                    {text(money(spent) + " / " + money(budget), 13, true)}
-                    {text(
-                      money(Math.abs(budgetLeft)) +
-                        (budgetLeft < 0 ? " over" : " left"),
-                      13,
-                      true,
-                      budgetLeft < 0 ? "#dc4d5e" : sub,
-                    )}
-                  </View>
-                </>
-              )}
-            </>,
-          )}
+                  />
+                </View>
+                <View style={s.between}>
+                  {text(
+                    hidden ? "••••" : money(spent) + " / " + money(budget),
+                    13,
+                    true,
+                  )}
+                  {text(
+                    hidden
+                      ? "••••"
+                      : money(Math.abs(budgetLeft)) +
+                          (budgetLeft < 0 ? " over" : " left"),
+                    13,
+                    true,
+                    budgetLeft < 0 ? "#dc4d5e" : sub,
+                  )}
+                </View>
+              </>
+            )}
+          </View>
+        )}
         {!!prefs.quick &&
           chips(picks, "", (name) =>
             start({ ...newItem(), name, category: name }),
           )}
         {(prefs.profiles.includes(1) || prefs.profiles.includes(2)) &&
           !upcoming.length &&
-          panel(
-            navrow("Household", Calendar, "Daily trackers and monthly bills"),
-          )}
+          navrow("Household", Calendar, "Daily trackers and monthly bills")}
         {due.map((r) => (
           <View key={r.subscription}>
-            {panel(
-              navrow(
-                "Review recurring " + r.kind.toLowerCase(),
-                Clock,
-                r.name + " · " + money(r.amount) + " · " + r.date,
-                () => start(r),
-              ),
+            {navrow(
+              "Review recurring " + r.kind.toLowerCase(),
+              Clock,
+              r.name +
+                " · " +
+                (hidden ? "••••" : money(r.amount)) +
+                " · " +
+                r.date,
+              () => start(r),
             )}
           </View>
         ))}
-        {!!upcoming.length &&
-          panel(
-            navrow(
-              "Household",
-              Clock,
-              upcoming[0]!.name +
-                " · " +
-                money(upcoming[0]!.amount) +
-                " · " +
-                upcoming[0]!.date,
-            ),
+        {upcoming[0] &&
+          tap(
+            "Household",
+            () => go("Household"),
+            <>
+              {icon(Clock, brand, tint, 32)}
+              <View style={s.flex}>
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 15, fontWeight: "600", color: ink }}
+                >
+                  {upcoming[0].name}
+                </Text>
+                {text(
+                  t("Due ", "देय ") +
+                    new Date(upcoming[0].date + "T12:00:00").toLocaleDateString(
+                      hi ? "hi-IN" : "en-IN",
+                      { day: "numeric", month: "short", year: "numeric" },
+                    ),
+                  12,
+                  false,
+                  sub,
+                )}
+              </View>
+              {text(
+                hidden ? "••••" : money(upcoming[0].amount - upcoming[0].paid),
+                15,
+                true,
+              )}
+              <ChevronRight size={16} color={sub} />
+            </>,
+            s.row,
           )}
         <View style={{ gap: space.xs }}>
           {heading(
@@ -1230,7 +1379,7 @@ export function Dashboard({
                     kind: v as Kind,
                     category: v === "Income" ? "Salary" : "Other",
                   }),
-                text(tr(v), 13, true, v === k ? "#ac274e" : "white"),
+                text(tr(v), 13, true, v === k ? "#12392f" : "white"),
                 {
                   flex: 1,
                   borderRadius: 32,
@@ -1317,7 +1466,11 @@ export function Dashboard({
                       {
                         padding: space.sm,
                         borderRadius: 16,
-                        backgroundColor: selected ? "#a82c56" : tint,
+                        backgroundColor: selected
+                          ? dark
+                            ? "#505b71"
+                            : ink
+                          : tint,
                       },
                     );
                   })}
@@ -1507,12 +1660,69 @@ export function Dashboard({
     const days = Array.from(new Set(filtered.map((r) => r.date)));
     return (
       <>
-        <View style={sheet}>
-          {field("Search transactions", query, input)}
-          {chips(["All", ...transactions], filter, select)}
-          {link(calendar ? "Show list" : "Calendar & filters", () =>
-            showCalendar(!calendar),
-          )}
+        <View style={{ gap: 16 }}>
+          <View
+            style={{
+              ...s.row,
+              backgroundColor: dark ? card : "#e2e9e9",
+              borderRadius: 16,
+              paddingHorizontal: 16,
+            }}
+          >
+            <SearchGlass color={sub} />
+            <TextInput
+              accessibilityLabel="Search transactions"
+              placeholder={t("Search transactions", "लेनदेन खोजें")}
+              placeholderTextColor={sub}
+              value={query}
+              onChangeText={input}
+              style={{ flex: 1, color: ink, height: 48, fontSize: 15 }}
+            />
+            {!!query && link(t("Clear", "हटाएँ"), () => input(""))}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              flexGrow: 1,
+              justifyContent: "space-between",
+              gap: 16,
+            }}
+          >
+            {["All", ...transactions].map((v) =>
+              tap(
+                v,
+                () => select(v),
+                text(tr(v), 14, v === filter, v === filter ? ink : sub),
+                {
+                  paddingVertical: 8,
+                  borderBottomWidth: 2,
+                  borderColor: v === filter ? ink : "transparent",
+                },
+              ),
+            )}
+          </ScrollView>
+          {!calendar &&
+            (category !== "All" || date || min || max || wallet !== "All") &&
+            link(
+              [
+                category !== "All" ? category : "",
+                date,
+                wallet !== "All" ? wallet : "",
+                min || max ? "Amount" : "",
+                t("Clear filters", "फ़िल्टर हटाएँ"),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              () => {
+                filterDay("");
+                filterCat("All");
+                filterWallet("All");
+                minimum("");
+                maximum("");
+              },
+            )}
           {calendar && (
             <>
               {period}
@@ -1547,15 +1757,46 @@ export function Dashboard({
           return (
             <View key={day} style={{ gap: space.xs }}>
               <View style={s.between}>
-                {text(day, 14, true, sub)}
                 {text(
-                  "Spent " + money(sum(dayRows.filter(spending))),
+                  day === today()
+                    ? t("Today", "आज")
+                    : new Date(day + "T12:00:00").toLocaleDateString(
+                        hi ? "hi-IN" : "en-IN",
+                        {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                          ...(day.slice(0, 4) !== today().slice(0, 4)
+                            ? { year: "numeric" }
+                            : {}),
+                        },
+                      ),
+                  14,
+                  true,
+                  sub,
+                )}
+                {text(
+                  hidden
+                    ? "••••"
+                    : t("Spent ", "खर्च ") +
+                        money(sum(dayRows.filter(spending))),
                   13,
                   true,
                   sub,
                 )}
               </View>
-              {list(dayRows)}
+              {dayRows.map((r) => (
+                <View
+                  key={r.id}
+                  style={{
+                    paddingVertical: 8,
+                    borderBottomWidth: 1,
+                    borderColor: line,
+                  }}
+                >
+                  {row(r)}
+                </View>
+              ))}
             </View>
           );
         })}
@@ -1599,7 +1840,16 @@ export function Dashboard({
                   />
                 )}
               </>,
-              [s.day, { backgroundColor: selected(key) ? "#c63e68" : card }],
+              [
+                s.day,
+                {
+                  backgroundColor: selected(key)
+                    ? dark
+                      ? "#505b71"
+                      : ink
+                    : card,
+                },
+              ],
             )
           );
         })}
@@ -1626,7 +1876,12 @@ export function Dashboard({
       <>
         <SpendingBars
           period={barPeriod}
-          set={setPeriod}
+          point={point}
+          select={setPoint}
+          set={(period) => {
+            setPoint(null);
+            setPeriod(period);
+          }}
           rows={records}
           hi={hi}
           dark={dark}
@@ -1634,105 +1889,137 @@ export function Dashboard({
         />
         <View
           style={{
-            backgroundColor: card,
-            borderRadius: 24,
-            paddingHorizontal: 16,
-            paddingVertical: 8,
+            borderTopWidth: 1,
+            borderColor: line,
+            paddingTop: 8,
+            gap: 16,
           }}
         >
           {period}
+          <View style={s.between}>
+            {text(t("Monthly spend", "महीने का खर्च"), 18, true)}
+            {text(hidden ? "••••" : money(spent), 20, true)}
+          </View>
+          {!!spent && !hidden && (
+            <Reveal
+              key={month}
+              style={{
+                flexDirection: "row",
+                gap: 3,
+                height: 12,
+                overflow: "hidden",
+                borderRadius: 8,
+              }}
+            >
+              {groups
+                .filter((g) => g.value > 0)
+                .map((g) => (
+                  <View
+                    key={g.name}
+                    style={{
+                      backgroundColor: g.color,
+                      flex: g.value,
+                      minWidth: 3,
+                      borderRadius: 3,
+                    }}
+                  />
+                ))}
+            </Reveal>
+          )}
+          {groups.map((g) =>
+            tap(
+              g.name,
+              () => {
+                filterCat(g.name);
+                filterDay(month);
+                select("All");
+                input("");
+                filterWallet("All");
+                minimum("");
+                maximum("");
+                showCalendar(false);
+                positions.current.Activity = 0;
+                go("Activity");
+              },
+              <>
+                <View
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: 5,
+                    backgroundColor: g.color,
+                  }}
+                />
+                <View style={s.flex}>{text(g.name, 15, true)}</View>
+                {!hidden &&
+                  text(
+                    (spent ? (100 * g.value) / spent : 0).toFixed(1) + "%",
+                    13,
+                    false,
+                    sub,
+                  )}
+                {text(hidden ? "••••" : money(g.value), 15, true)}
+                <ChevronRight color={sub} size={16} />
+              </>,
+              [s.row, { minHeight: 40 }],
+            ),
+          )}
+          {!spent && text("No purchases this month.")}
+          <View
+            style={{
+              ...s.row,
+              borderTopWidth: 1,
+              borderBottomWidth: 1,
+              borderColor: line,
+              paddingVertical: 16,
+            }}
+          >
+            <View style={s.flex}>
+              {text(t("Income", "आय"), 13, false, sub)}
+              {text(hidden ? "••••" : money(income), 18, true)}
+            </View>
+            <View
+              style={{
+                ...s.flex,
+                borderLeftWidth: 1,
+                borderColor: line,
+                paddingLeft: 16,
+              }}
+            >
+              {text(t("Net cash flow", "शुद्ध नकदी"), 13, false, sub)}
+              {text(hidden ? "••••" : money(income - spent), 18, true, brand)}
+            </View>
+          </View>
         </View>
-        {panel(
-          <>
-            <View style={s.between}>
-              {text(t("Monthly spend", "महीने का खर्च"), 16, true)}
-              {text(money(spent), 19, true)}
-            </View>
-            <View style={{ alignItems: "center" }}>
-              <Ring data={groups} />
-              <View
-                style={{ position: "absolute", top: 53, alignItems: "center" }}
-              >
-                {text(groups.length, 20, true)}
-                {text("categories", 12, false, sub)}
-              </View>
-            </View>
-            {groups.map((g) =>
+        <View style={{ gap: 16 }}>
+          {text("Six-month spending", 16, true)}
+          <View style={[s.between, { alignItems: "flex-end" }]}>
+            {trend.map((v, i) =>
               tap(
-                g.name,
-                () => {
-                  filterCat(g.name);
-                  filterDay(month);
-                  select("All");
-                  input("");
-                  filterWallet("All");
-                  minimum("");
-                  maximum("");
-                  showCalendar(true);
-                  go("Activity");
-                },
+                v.label,
+                () => monthOffset(offset + i - 5),
                 <>
                   <View
                     style={{
-                      height: 11,
-                      width: 11,
+                      width: 22,
+                      backgroundColor: dark
+                        ? i === 5
+                          ? accent
+                          : midnight.fog
+                        : i === 5
+                          ? "#5b7876"
+                          : "#bdcfcb",
+                      height: hidden ? 3 : Math.max(3, (90 * v.amount) / peak),
                       borderRadius: 6,
-                      backgroundColor: g.color,
                     }}
                   />
-                  <View style={s.flex}>{text(g.name)}</View>
-                  {text(
-                    money(g.value) +
-                      " · " +
-                      ((100 * g.value) / spent).toFixed(1) +
-                      "%",
-                    14,
-                    true,
-                  )}
+                  {text(v.label, 12, true, sub)}
                 </>,
-                s.row,
+                { flex: 1, alignItems: "center", gap: space.xs },
               ),
             )}
-            {!spent && text("No purchases this month.")}
-          </>,
-        )}
-        {panel(
-          <>
-            <View style={s.between}>
-              {text("Income")}
-              {text(money(income), 16, true)}
-            </View>
-            <View style={s.between}>
-              {text("Net cash flow")}
-              {text(money(income - spent), 18, true, brand)}
-            </View>
-          </>,
-        )}
-        {panel(
-          <>
-            {text("Six-month spending", 16, true)}
-            <View style={[s.between, { alignItems: "flex-end" }]}>
-              {trend.map((v, i) =>
-                tap(
-                  v.label,
-                  () => monthOffset(offset + i - 5),
-                  <>
-                    <View
-                      style={{
-                        width: 22,
-                        backgroundColor: i === 5 ? "#c54169" : "#f5ac96",
-                        height: Math.max(3, (90 * v.amount) / peak),
-                        borderRadius: 6,
-                      }}
-                    />
-                    {text(v.label, 12, true, sub)}
-                  </>,
-                  { flex: 1, alignItems: "center", gap: space.xs },
-                ),
-              )}
-            </View>
-          </>,
-        )}
+          </View>
+        </View>
         {navrow("Ask", AskLedger, "Explore your spending")}
       </>
     );
@@ -1847,6 +2134,43 @@ export function Dashboard({
                           15,
                           true,
                           brand,
+                        )}
+                        {r.kind === "Goal" && r.amount > 0 && !hidden && (
+                          <Reveal key={r.paid} style={{ gap: 8 }}>
+                            <View
+                              style={{
+                                height: 16,
+                                borderRadius: 8,
+                                backgroundColor: tint,
+                                overflow: "hidden",
+                              }}
+                            >
+                              <View
+                                style={{
+                                  height: 16,
+                                  borderRadius: 8,
+                                  backgroundColor: dark
+                                    ? midnight.sand
+                                    : "#219571",
+                                  width: `${Math.min(100, (100 * r.paid) / r.amount)}%`,
+                                }}
+                              />
+                            </View>
+                            <View style={s.between}>
+                              {text(
+                                money(r.paid) + t(" saved", " बचत"),
+                                13,
+                                true,
+                                sub,
+                              )}
+                              {text(
+                                Math.floor((100 * r.paid) / r.amount) + "%",
+                                13,
+                                true,
+                                brand,
+                              )}
+                            </View>
+                          </Reveal>
                         )}
                         {can && !paid && (
                           <>
@@ -2119,6 +2443,36 @@ export function Dashboard({
         {panel(
           <>
             {text(t("Preferences", "पसंद"), 18, true)}
+            <View style={{ gap: 8 }}>
+              {text(
+                t("Display name on this device", "इस डिवाइस पर नाम"),
+                14,
+                true,
+              )}
+              <TextInput
+                accessibilityLabel="Display name"
+                placeholder={accountName || t("Your name", "आपका नाम")}
+                placeholderTextColor={sub}
+                maxLength={32}
+                value={nickname}
+                onChangeText={(v) => {
+                  rename(v);
+                  try {
+                    session?.write("displayName", v.trim());
+                  } catch {
+                    error(t("Could not save your name.", "नाम सेव नहीं हुआ।"));
+                  }
+                }}
+                style={{
+                  backgroundColor: bg,
+                  color: ink,
+                  borderRadius: 16,
+                  paddingHorizontal: 16,
+                  minHeight: 48,
+                  fontSize: 16,
+                }}
+              />
+            </View>
             {navrow(
               t("Edit preferences", "पसंद बदलें"),
               SlidersHorizontal,
@@ -2161,13 +2515,19 @@ export function Dashboard({
       </>
     );
   }
+  if (!ready) return <Launch />;
   const isTab = pages.includes(page);
   const warm = page === "Home" || page === "Insights";
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
-      <Sunset dark={dark} />
+      {page !== "Home" && !flat && <ThemeBackdrop dark={dark} />}
       {page !== "Home" && (
-        <View style={[s.row, { padding: space.md }]}>
+        <View
+          style={[
+            s.row,
+            { paddingHorizontal: space.md, paddingVertical: flat ? 16 : 24 },
+          ]}
+        >
           {!isTab || page === "Add"
             ? tap("Back", previous, icon(ArrowLeft, "white", "#ffffff30"))
             : null}
@@ -2179,10 +2539,28 @@ export function Dashboard({
               : page === "More"
                 ? t("Settings", "सेटिंग्स")
                 : tr(page),
-            24,
+            flat ? 22 : 24,
             true,
-            "white",
+            flat ? ink : "white",
           )}
+          {flat && <View style={{ flex: 1 }} />}
+          {flat &&
+            tap(
+              "Appearance",
+              () => theme(!dark),
+              icon(dark ? Sun : Moon, ink, tint, 40),
+            )}
+          {page === "Activity" &&
+            tap(
+              calendar ? "Show list" : "Calendar & filters",
+              () => showCalendar(!calendar),
+              icon(
+                SlidersHorizontal,
+                calendar ? bg : ink,
+                calendar ? ink : tint,
+                40,
+              ),
+            )}
         </View>
       )}
       {storageError &&
@@ -2227,7 +2605,7 @@ export function Dashboard({
       )}
       {!!busy && (
         <View style={{ padding: space.xs }}>
-          {text(busy, 14, true, "white")}
+          {text(busy, 14, true, flat || page === "Home" ? ink : "white")}
         </View>
       )}
       {!!err && (
@@ -2254,42 +2632,19 @@ export function Dashboard({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           padding: page === "Add" ? space.sm : space.md,
-          paddingTop: page === "Home" ? space.md : space.xs,
-          gap: warm ? space.md : space.sm,
+          paddingTop: page === "Home" ? 0 : space.xs,
+          gap: space.sm,
           paddingBottom: space.md,
         }}
       >
-        <View
+        <Reveal
+          key={page}
           style={
             warm || page === "More" || page === "Activity" || page === "Add"
-              ? { gap: warm ? space.md : space.sm }
+              ? { gap: page === "Home" ? space.lg : space.sm }
               : sheet
           }
         >
-          {page === "Home" &&
-            pending
-              .filter((w) => w.bookId === book.id)
-              .map((w) => (
-                <View key={w.key}>
-                  {panel(
-                    <>
-                      {text(
-                        hidden
-                          ? tr(w.draft.kind)
-                          : [
-                              w.draft.name || tr(w.draft.kind),
-                              w.price ? "₹" + w.price : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · "),
-                        16,
-                        true,
-                      )}
-                      {link(t("Resume draft", "ड्राफ़्ट खोलें"), () => resume(w))}
-                    </>,
-                  )}
-                </View>
-              ))}
           {page === "Home"
             ? home()
             : page === "Activity"
@@ -2307,7 +2662,7 @@ export function Dashboard({
                         : types[page]
                           ? tools()
                           : smart()}
-        </View>
+        </Reveal>
       </ScrollView>
       {page === "Add" && (!draft.id || editAllowed(draft)) && (
         <View
@@ -2339,15 +2694,23 @@ export function Dashboard({
             {
               paddingVertical: space.xs,
               paddingHorizontal: space.xs,
-              borderTopWidth: 1,
+              marginHorizontal: 16,
+              marginBottom: 8,
+              borderRadius: 40,
+              borderWidth: 1,
               borderColor: line,
+              shadowColor: "#12392f",
+              shadowOpacity: 0.08,
+              shadowRadius: 12,
+              shadowOffset: { width: 0, height: 4 },
+              elevation: 4,
               backgroundColor: card,
             },
           ]}
         >
           {pages.map((name, i) => {
             const I = navIcons[i]!,
-              color = page === name ? brand : sub;
+              color = page === name ? ink : sub;
             return tap(
               tr(name),
               () => {
@@ -2357,14 +2720,26 @@ export function Dashboard({
                 }
               },
               i === 2 ? (
-                icon(Plus, "white", "#c63e68", 48)
+                icon(
+                  Plus,
+                  dark ? midnight.background : "white",
+                  dark ? accent : ink,
+                  48,
+                )
               ) : (
                 <>
                   <I size={24} active={page === name} color={color} />
                   {text(tr(name), 11, true, color)}
                 </>
               ),
-              { alignItems: "center", gap: space.xs, flex: 1 },
+              {
+                alignItems: "center",
+                justifyContent: "center",
+                height: 48,
+                flex: 1,
+                borderRadius: 24,
+                backgroundColor: page === name ? tint : "transparent",
+              },
             );
           })}
         </View>
@@ -2383,7 +2758,7 @@ const s = StyleSheet.create({
   },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
   primary: {
-    backgroundColor: "#c63e68",
+    backgroundColor: "#365f61",
     padding: space.sm,
     minHeight: space.action,
     justifyContent: "center",
@@ -2391,11 +2766,12 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   hero: {
-    backgroundColor: "white",
+    marginHorizontal: -space.md,
     padding: space.md,
-    borderRadius: 32,
+    gap: space.md,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
     overflow: "hidden",
-    gap: space.xs,
   },
   day: {
     width: "14.28%",

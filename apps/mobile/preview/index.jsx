@@ -1,4 +1,4 @@
-import { PreviewStart } from "../src/design/Surface";
+import { PreviewStart, PreviewDark } from "../src/design/Surface";
 import { legacy, localSource } from "../src/finance/books";
 import { dateKey, newItem } from "../src/finance/model";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -89,7 +89,7 @@ if (tour) {
       id: "example-" + kind,
       days: kind === "Tracker" ? [dateKey()] : [],
       icon: "Health",
-      color: "#b7315a",
+      color: "#5b7876",
     });
   }
 }
@@ -139,9 +139,16 @@ let serial = 0;
 function render(screen = null) {
   root.render(
     <SafeAreaProvider>
-      <PreviewStart.Provider value={screen}>
-        <Account key={++serial} guest={store} client={client} />
-      </PreviewStart.Provider>
+      <PreviewDark.Provider value={tour && location.hash.endsWith("-dark")}>
+        <PreviewStart.Provider value={screen}>
+          <Account
+            sampleName={demo ? "Jalaj" : ""}
+            key={++serial}
+            guest={store}
+            client={client}
+          />
+        </PreviewStart.Provider>
+      </PreviewDark.Provider>
     </SafeAreaProvider>,
   );
 }
@@ -186,5 +193,6 @@ if (tour) {
   store.save = async (prefs) => {
     store.prefs = prefs;
   };
-  render("Splash");
+  const initial = location.hash.slice(1).replace(/-dark$/, "");
+  render(Object.values(groups).flat().includes(initial) ? initial : "Splash");
 } else render();

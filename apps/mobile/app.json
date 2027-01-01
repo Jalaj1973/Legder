@@ -4,13 +4,20 @@
     "icon": "./assets/icon.png",
     "slug": "ledger",
     "scheme": "ledger",
-    "version": "0.1.0-beta.6",
+    "version": "0.1.0-beta.7",
     "platforms": ["android", "ios"],
     "ios": {
-      "bundleIdentifier": "app.ledger.personal.dev"
+      "bundleIdentifier": "app.ledger.personal.dev",
+      "supportsTablet": true,
+      "buildNumber": "7",
+      "infoPlist": {
+        "CFBundleShortVersionString": "0.1.0",
+        "NSSpeechRecognitionUsageDescription": "Transcribe spoken expenses when you choose voice entry.",
+        "NSMicrophoneUsageDescription": "Turn spoken entries into text when you tap Start listening."
+      }
     },
     "android": {
-      "versionCode": 6,
+      "versionCode": 7,
       "package": "app.ledger.personal.dev",
       "allowBackup": false,
       "blockedPermissions": [
@@ -27,7 +34,8 @@
       "./plugins/permissions.js",
       "./plugins/task.js",
       "./plugins/android-size.js",
-      "expo-secure-store",
+      "./plugins/ios-target.js",
+      ["expo-secure-store", { "faceIDPermission": false }],
       [
         "expo-sqlite",
         {
@@ -43,6 +51,11 @@
           "photosPermission": "Select a receipt for Ledger."
         }
       ]
-    ]
+    ],
+    "splash": {
+      "image": "./assets/mark.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#e2e9e9"
+    }
   }
 }

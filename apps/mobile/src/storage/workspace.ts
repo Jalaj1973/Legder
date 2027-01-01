@@ -23,7 +23,7 @@ export function workspace(storage: Storage, task: string, owner: string) {
     },
     clear() {
       closed = true;
-      for (const part of ["setup", "screen", "drafts"])
+      for (const part of ["setup", "screen", "drafts", "displayName"])
         storage.removeItem(key + "." + part);
     },
   };

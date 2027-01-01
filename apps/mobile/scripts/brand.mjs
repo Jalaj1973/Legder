@@ -6,6 +6,9 @@ for (const [name, width] of [
   ["mark", 320],
   ["favicon", 64],
 ]) {
-  const image = new Resvg(svg, { fitTo: { mode: "width", value: width } });
+  const image = new Resvg(
+    name === "icon" ? svg : svg.replace("<rect ", '<rect rx="16" '),
+    { fitTo: { mode: "width", value: width } },
+  );
   writeFileSync("assets/" + name + ".png", image.render().asPng());
 }

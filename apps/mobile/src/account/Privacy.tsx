@@ -79,7 +79,7 @@ export function Privacy({
       {button("Privacy & security", () => show(true))}
       {open && (
         <Modal visible onRequestClose={close} animationType="slide">
-          <SafeAreaView style={{ flex: 1, backgroundColor: "#fff8f4" }}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: "#f2f5f2" }}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets

@@ -105,6 +105,10 @@ test("onboard, validate expense, update balance and check history", async (t) =>
   };
   const fill = (label, value) =>
     fireEvent.change(ui.getByLabelText(label), { target: { value } });
+  fill("Display name", "Asha");
+  await tap("Home");
+  await find("Hi, Asha");
+  await tap("More");
   await tap("Add");
   await tap("Income");
   fill("Amount in rupees", "8000");
@@ -120,7 +124,24 @@ test("onboard, validate expense, update balance and check history", async (t) =>
   await tap("Back");
   await tap("Insights");
   await find("₹4,700");
+  await tap("Appearance");
+  await tap("Transport");
+  await find("−₹55");
+  assert.equal(ui.queryByText("Salary"), null);
+  await tap("Appearance");
+  const reset = ui
+    .getAllByRole("button")
+    .find((el) => el.textContent.includes("Clear filters"));
+  assert.ok(reset);
+  fireEvent.click(reset);
+  await frame();
   await tap("Home");
+  await tap("Week");
+  await find("Last 7 weeks");
+  await tap("Month");
+  await find("Last 7 months");
+  await tap("Day");
+  await find("Last 7 days");
   await tap("Type");
   fill("Type an entry", "150 petrol");
   await tap("Review entry");
@@ -314,6 +335,10 @@ test("screen tour renders every destination without a cloud connection", async (
     fireEvent.change(select, { target: { value: option.value } });
     await new Promise((resolve) => setTimeout(resolve, 65));
     assert.ok(root.textContent.trim().length > 5, option.label);
+    if (option.value === "Splash") {
+      fireEvent.click(await within(root).findByText(/Start preview/));
+      await within(root).findByText("Get started");
+    }
     if (option.value === "Add") assert.match(root.textContent, /Save expense/);
     if (option.value === "More") assert.match(root.textContent, /Preferences/);
     if (option.value === "Sign in")

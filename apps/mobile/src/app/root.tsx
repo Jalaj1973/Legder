@@ -1,3 +1,4 @@
+import { Launch } from "../design/Launch";
 import "react-native-url-polyfill/auto";
 import { registerRootComponent } from "expo";
 import { useFonts } from "expo-font";
@@ -29,7 +30,7 @@ class StartupBoundary extends Component<{ children: ReactNode }> {
 
 function Ledger({ ledgerTask }: { ledgerTask: string }) {
   const [loaded, error] = useFonts(fonts);
-  if (!loaded && !error) return null;
+  if (!loaded && !error) return <Launch markOnly />;
   return (
     <SQLiteProvider databaseName="guest.db" onInit={initialize}>
       <Home task={ledgerTask} />

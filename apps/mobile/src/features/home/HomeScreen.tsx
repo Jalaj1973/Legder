@@ -1,14 +1,15 @@
+import { Launch } from "../../design/Launch";
 import { Session, useAndroidBack, useCheckpoint } from "../../storage/session";
 import { Text, TextInput, Wordmark } from "../../design/Typography";
 import { useContext } from "react";
 import { surface, PreviewStart } from "../../design/Surface";
-import { Sunset } from "../../finance/Spending";
+import { ThemeBackdrop } from "../../finance/Spending";
 import { space } from "../../design/grid";
 import { Mark } from "../../design/Mark";
 import { Dashboard } from "../../finance/Dashboard";
 import { localSource, legacy } from "../../finance/books";
 import { useMemo } from "react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { View, Pressable, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -31,10 +32,10 @@ import {
 import { parseINR } from "@ledger/core";
 import type { Store } from "../../account/cloud";
 import { WalletArt } from "./WalletArt";
-const blue = "#b7315a",
-  ink = "#231b30",
-  muted = "#6e5f6a",
-  light = "#fff0ee";
+const blue = "#365f61",
+  ink = "#142d27",
+  muted = "#5c706a",
+  light = "#e2e9e9";
 type Choice = [string, LedgerIcon, string];
 function Button({
   onPress,
@@ -93,14 +94,14 @@ function Options({
                 {
                   backgroundColor: active
                     ? blue
-                    : ["#fff0ee", "#f7eafa", "#fff3d9"][i % 3],
+                    : ["#e2e9e9", "#e2e8e8", "#dce5e4"][i % 3],
                 },
               ]}
             >
               <Icon
                 size={21}
                 color={
-                  active ? "white" : ["#bd315a", "#823b92", "#ae611c"][i % 3]
+                  active ? "white" : ["#365f61", "#43555b", "#426363"][i % 3]
                 }
               />
             </View>
@@ -126,10 +127,12 @@ export default function HomeScreen({
   store,
   account,
   signedIn,
+  accountName,
 }: {
   store: Store;
   account: ReactNode;
   signedIn: boolean;
+  accountName: string;
 }) {
   const source = useMemo(
     () => store.source ?? localSource(legacy(store.since(0))),
@@ -157,13 +160,17 @@ export default function HomeScreen({
     : -1;
   const [step, go] = useState(
       prior?.step ??
-        (!preview || preview === "Splash"
+        (preview === "Splash"
           ? -1
-          : initial >= 0
-            ? initial
-            : preview === "Sign in" || preview === "Sign up"
-              ? 0
-              : 5),
+          : !preview
+            ? p
+              ? 5
+              : 0
+            : initial >= 0
+              ? initial
+              : preview === "Sign in" || preview === "Sign up"
+                ? 0
+                : 5),
     ),
     [hi, language] = useState(prior?.hi ?? p?.hi ?? false),
     [profiles, profile] = useState(prior?.profiles ?? p?.profiles ?? [0]),
@@ -174,11 +181,6 @@ export default function HomeScreen({
     ),
     [limit, setLimit] = useState(p?.budget ?? 0),
     [error, warn] = useState(false);
-  useEffect(() => {
-    if (preview === "Splash" || step !== -1) return;
-    const timer = setTimeout(() => go(p ? 5 : 0), 1200);
-    return () => clearTimeout(timer);
-  }, []);
   const t = (en: string, h: string) => (hi ? h : en);
   const choices: Choice[] = [
     [t("Personal", "व्यक्तिगत"), Wallet, t("Everyday spending", "रोज़ के खर्च")],
@@ -317,8 +319,8 @@ export default function HomeScreen({
     }
   }
   const frame = (content: ReactNode, bottom?: ReactNode) => (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#fff9f6" }}>
-      <Sunset dark={false} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#f0f5ef" }}>
+      <ThemeBackdrop dark={false} />
       <ScrollView
         key={step}
         automaticallyAdjustKeyboardInsets
@@ -350,21 +352,8 @@ export default function HomeScreen({
     </SafeAreaView>
   );
   if (step < 0)
-    return frame(
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          gap: space.md,
-        }}
-      >
-        <Mark size={88} />
-        <Wordmark size={56} color="#401933" />
-        {preview === "Splash" && (
-          <Button onPress={() => go(0)}>Start preview</Button>
-        )}
-      </View>,
+    return (
+      <Launch onPreview={preview === "Splash" ? () => go(0) : undefined} />
     );
   if (step === 0)
     return frame(
@@ -576,6 +565,7 @@ export default function HomeScreen({
         go(1);
       }}
       picks={picks}
+      accountName={accountName}
       profile={profiles.map((i) => choices[i]![0]).join(" + ")}
       changeLanguage={() => complete(limit, 7, !hi)}
       showMore={step === 7}
@@ -613,7 +603,7 @@ const s = StyleSheet.create({
     paddingHorizontal: space.sm,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "#f1dfde",
+    borderColor: "#e5ebe7",
     backgroundColor: "white",
   },
   option: {
@@ -639,7 +629,7 @@ const s = StyleSheet.create({
     fontSize: 29,
     padding: space.sm,
     borderRadius: 16,
-    borderColor: "#f1dfde",
+    borderColor: "#e5ebe7",
     borderWidth: 1,
   },
 });

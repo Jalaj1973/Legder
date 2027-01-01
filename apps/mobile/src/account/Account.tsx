@@ -1,10 +1,11 @@
+import { Launch } from "../design/Launch";
 import { Session, workspace, useAndroidBack } from "../storage/session";
 import { useMemo } from "react";
 import { Privacy } from "./Privacy";
 import { Text, TextInput, Wordmark } from "../design/Typography";
 import { useContext } from "react";
 import { surface, PreviewStart } from "../design/Surface";
-import { Sunset } from "../finance/Spending";
+import { ThemeBackdrop } from "../finance/Spending";
 import { space } from "../design/grid";
 import { Mark } from "../design/Mark";
 import { useState, useEffect } from "react";
@@ -18,12 +19,15 @@ export default function Account({
   guest,
   storage,
   task = "preview",
+  sampleName = "",
 }: {
   client: ReturnType<typeof connect>;
   guest: Store;
   storage?: Parameters<typeof workspace>[0];
   task?: string;
+  sampleName?: string;
 }) {
+  const [accountName, setAccountName] = useState(sampleName);
   const [user, setUser] = useState<string | null | undefined>(
     client ? undefined : null,
   );
@@ -57,6 +61,11 @@ export default function Account({
   useEffect(() => {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((_event, session) => {
+      const meta = session?.user.user_metadata;
+      const name = [meta?.display_name, meta?.full_name, meta?.name].find(
+        (v) => typeof v === "string" && v.trim(),
+      );
+      setAccountName(name?.trim() ?? "");
       setUser(session?.user.id ?? null);
       if (session) {
         show(false);
@@ -135,7 +144,7 @@ export default function Account({
       style={{ padding: space.xs }}
     >
       <Text
-        style={{ color: "#c63e68", textAlign: "center", fontWeight: "700" }}
+        style={{ color: "#365f61", textAlign: "center", fontWeight: "700" }}
       >
         {label}
       </Text>
@@ -167,10 +176,12 @@ export default function Account({
       {message}
     </Text>
   ) : null;
-  if (form || user === undefined || (user && !store))
+  if (!form && (user === undefined || (user && !store && !failed)))
+    return <Launch />;
+  if (form || (user && !store))
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#fff9f6" }}>
-        <Sunset dark={false} />
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#f0f5ef" }}>
+        <ThemeBackdrop dark={false} />
         <ScrollView
           automaticallyAdjustKeyboardInsets
           contentContainerStyle={{
@@ -198,9 +209,7 @@ export default function Account({
                 ? signup
                   ? "Create your account"
                   : "Sign in to Ledger"
-                : failed
-                  ? "Unable to load your ledger"
-                  : "Opening Ledger…"}
+                : "Unable to load your ledger"}
             </Text>
             {form ? (
               <>
@@ -316,6 +325,7 @@ export default function Account({
             ) : null}
           </View>
         }
+        accountName={user || sampleName ? accountName : ""}
         signedIn={!!user}
       />
     </Session.Provider>

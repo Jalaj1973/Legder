@@ -10,6 +10,7 @@ java -jar "$jar" build-apks --bundle=app/build/outputs/bundle/release/app-releas
   --ks=app/debug.keystore --ks-key-alias=androiddebugkey --ks-pass=pass:android --key-pass=pass:android
 for abi in arm64-v8a armeabi-v7a x86_64; do
   apk="app/build/outputs/apk/release/app-$abi-release.apk"
+  python3 ../scripts/check-brand.py "$apk"
   echo "$abi APK bytes: $(wc -c < "$apk")"
   python3 - "$apk" "$abi" <<'PY'
 import sys,zipfile
