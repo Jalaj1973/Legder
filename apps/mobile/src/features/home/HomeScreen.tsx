@@ -269,11 +269,16 @@ export default function HomeScreen({
     return true;
   });
   useCheckpoint(() => {
-    if (step >= 0)
+    if (step < 0) return;
+    try {
       session?.write(
         "setup",
         step <= 4 ? { step, hi, profiles, goal, quick, budget, editing } : null,
       );
+    } catch {
+      // Storage may already have been closed during Android activity teardown.
+      setFailure(true);
+    }
   }, step >= 5);
   const input = (value: string, change: (v: string) => void, label: string) => (
     <TextInput

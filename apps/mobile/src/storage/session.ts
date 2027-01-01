@@ -1,4 +1,4 @@
-import { createContext, useEffect, useRef } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef } from "react";
 import { AppState, BackHandler, Platform } from "react-native";
 
 import { workspace } from "./workspace";
@@ -21,8 +21,8 @@ export function useAndroidBack(enabled: boolean, handler: () => boolean) {
 // Flush on pause or unmount as well as after a short typing pause.
 export function useCheckpoint(save: () => void, immediate = false) {
   const pending = useRef<() => void>(() => {});
-  useEffect(() => {
-    pending.current = save;
+  useLayoutEffect(() => {
+    pending.current = immediate ? () => {} : save;
     if (immediate) {
       save();
       return;
@@ -30,7 +30,8 @@ export function useCheckpoint(save: () => void, immediate = false) {
     const timer = setTimeout(save, 250);
     return () => clearTimeout(timer);
   });
-  useEffect(() => {
+  // Flush before SQLiteProvider closes its database in passive cleanup.
+  useLayoutEffect(() => {
     if (Platform.OS === "web") return;
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active") pending.current();
