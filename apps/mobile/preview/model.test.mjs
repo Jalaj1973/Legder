@@ -40,3 +40,39 @@ test("transfers, split remainders and assistant totals", () => {
   assert.match(answer("How much did I spend on Food?", rows, 0), /₹100/);
   assert.match(answer("Budget left", rows, 15000), /₹50/);
 });
+test("utility receipts separate charges, payments and outstanding amounts", () => {
+  assert.equal(
+    receipt(
+      "जल मूल्य 1,171\nजमा राशि (₹)\n१,११७\nबकाया राशि 0\nअतिरिक्त जमा राशि 0",
+    ).amount,
+    111700,
+  );
+  assert.equal(
+    receipt("Grand total 1171\nAmount paid INR 1,117\nBalance due 0").amount,
+    111700,
+  );
+  assert.equal(receipt("Grand total\n₹1,23,456.50").amount, 12345650);
+  assert.equal(receipt("Grand total 125\nGrand total 150").amount, 0);
+});
+test("confirm repeated numeric amounts using words even with lost labels", () => {
+  const table = "1,171 0 0 0 0 1,117\nST fA 1,117 = wdte af online";
+  assert.equal(
+    receipt(table + "\nsgt i ONE THOUSAND ONE HUNDRED SEVENTEEN").amount,
+    111700,
+  );
+  assert.equal(receipt(table).amount, 0);
+  assert.equal(
+    receipt("2,251\n2,251\nTWO THOUSAND TWO HUNDRED AND FIFTY-ONE ONLY").amount,
+    225100,
+  );
+});
+test("partial number words cannot confirm a smaller charge", () => {
+  assert.equal(
+    receipt("117\n117\nONE THOUSAND ONE HUNDRED SEVENTEEN").amount,
+    0,
+  );
+  assert.equal(
+    receipt("1000\n1000\nONE THOUSAND ONE HUNDRED SEVENTEEN").amount,
+    0,
+  );
+});

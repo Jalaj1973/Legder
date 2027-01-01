@@ -1,3 +1,4 @@
+import { receiptAmount } from "./receiptAmount";
 import { receiptLimit } from "./receiptPhoto";
 import { z } from "zod";
 import { formatINR, parseINR } from "@ledger/core";
@@ -181,22 +182,9 @@ export function receipt(text: string) {
     .split(/\n/)
     .map((x) => x.trim())
     .filter(Boolean);
-  const totals = lines.filter(
-    (l) =>
-      /\b(total|payable|amount due|balance due|कुल)\b/i.test(l) &&
-      !/sub\s*total|tax total|total tax|total items/i.test(l),
-  );
-  const line =
-    totals.find((l) => /grand total|amount payable|net total/i.test(l)) ||
-    totals.at(-1) ||
-    "";
-  const val = line
-    .replace(/,/g, "")
-    .match(/\d+(?:\.\d{1,2})?/g)
-    ?.at(-1);
   return {
     ...newItem(),
-    amount: parseINR(val || "") || 0,
+    amount: receiptAmount(text),
     name: (lines[0] || "").slice(0, 80),
     category: classify(text),
     note: text.slice(0, 3000),
