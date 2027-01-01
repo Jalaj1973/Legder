@@ -64,7 +64,8 @@ jobs:
             [[ "$EXPO_PUBLIC_SUPABASE_URL" == https://*.supabase.co ]]
             [[ "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
           fi
-          ./gradlew :app:bundleRelease :app:assembleRelease -PledgerSplitApks=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=2
+          ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=2
+          ./gradlew :app:assembleRelease -PledgerSplitApks=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=2
       - name: Exercise permission prompts on Android 15
         working-directory: apps/mobile/android
         timeout-minutes: 20
